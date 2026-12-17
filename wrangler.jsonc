@@ -1,0 +1,19 @@
+// Cloudflare's settings for the records server (a Worker) and for serving the built game's files.
+// See openspec/changes/share-records/design.md, decisions 1 and 2.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "game002",
+  "main": "server/index.ts",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    // The game as built by Vite. Requests under /api/ go to the server; everything else is a file.
+    "directory": "dist",
+    "run_worker_first": ["/api/*"],
+  },
+  "durable_objects": {
+    // One object for the whole server: players, best times, lines and tyre-mark tiles.
+    "bindings": [{ "name": "RECORDS", "class_name": "Records" }],
+  },
+  // Changes to the object's class, in order. Never edit a tag once deployed; add a new one.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Records"] }],
+}

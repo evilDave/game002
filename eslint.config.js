@@ -14,6 +14,13 @@ export default defineConfig(
     },
   },
   {
+    // The records server runs on Cloudflare Workers, not in a browser.
+    files: ['server/**'],
+    languageOptions: {
+      globals: globals.serviceworker,
+    },
+  },
+  {
     // Scripts run in Node, not a browser.
     files: ['scripts/**'],
     languageOptions: {

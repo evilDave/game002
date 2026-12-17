@@ -16,10 +16,10 @@
 
 ## 2. Server skeleton
 
-- [ ] 2.1 Add `wrangler.jsonc` (static `dist/`, `/api/*` to the Worker, the `Records` Durable
+- [x] 2.1 Add `wrangler.jsonc` (static `dist/`, `/api/*` to the Worker, the `Records` Durable
       Object with SQLite), `server/index.ts` answering `api/health`, `server/tsconfig.json` and
       the `typecheck` script covering it; verify `npm run typecheck` and `npm run lint` pass
-- [ ] 2.2 Make `npm start` run `wrangler dev` beside Vite and proxy `/api` to it, creating
+- [x] 2.2 Make `npm start` run `wrangler dev` beside Vite and proxy `/api` to it, creating
       `.dev.vars` with `ALLOW_CLEAR=1` if missing (design decision 9); verify
       `curl localhost:5173/api/health` answers `ok`, and describe running the server in README.md
 

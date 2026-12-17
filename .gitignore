@@ -6,3 +6,6 @@ dist
 !.vscode/extensions.json
 !.vscode/settings.json
 *.log
+# Cloudflare's local tool: its working files, and local settings for the records server.
+.wrangler
+.dev.vars
