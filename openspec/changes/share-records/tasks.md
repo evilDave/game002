@@ -45,7 +45,7 @@
 
 ## 4. The game uses the server
 
-- [ ] 4.1 Add `src/storage/player.ts` (player key) and `src/config/server.ts`; write the marks
+- [x] 4.1 Add `src/storage/player.ts` (player key) and `src/config/server.ts`; write the marks
       outbox test-first (sent when a run ends or past the size limit, failed sends kept and
       resent, the page-close send within 64 KB); verify with `npm test`
 - [ ] 4.2 Add `src/storage/serverRecords.ts` and the start-up choice between shared and browser
