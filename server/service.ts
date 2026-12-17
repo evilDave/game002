@@ -40,6 +40,9 @@ export interface ServiceOptions {
  * are known by the SHA-256 of their secret key (`keyHash`), never by the key itself.
  */
 export class RecordsService {
+  /** Mark sends waiting their turn (see `addMarks`). */
+  private marksQueue: Promise<unknown> = Promise.resolve();
+
   constructor(
     protected readonly storage: RecordsStorage,
     protected readonly tracks: Map<string, TrackInfo>,
@@ -111,7 +114,15 @@ export class RecordsService {
    * Adds marks to the track's shared picture: loads the tiles they may touch, draws them with the
    * game's own drawing code, and keeps the changed tiles under one new version of the track.
    */
-  async addMarks(track: string, packed: Uint8Array<ArrayBuffer>): Promise<MarksAnswer> {
+  addMarks(track: string, packed: Uint8Array<ArrayBuffer>): Promise<MarksAnswer> {
+    // One at a time: unzipping and zipping tiles lets other requests start meanwhile, and two
+    // sends drawing on the same tile at once would lose one of them.
+    const result = this.marksQueue.then(() => this.addMarksNow(track, packed));
+    this.marksQueue = result.catch(() => undefined);
+    return result;
+  }
+
+  private async addMarksNow(track: string, packed: Uint8Array<ArrayBuffer>): Promise<MarksAnswer> {
     const info = this.track(track);
     if (packed.byteLength > LIMITS.maxMarksBytes)
       throw new HttpError(413, 'Too many marks at once');

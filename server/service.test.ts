@@ -241,6 +241,27 @@ describe('shared tyre marks', () => {
     expect((await tilesSince(2)).tiles.size).toBe(0);
   });
 
+  it('loses no marks when two sends arrive together', async () => {
+    const once = new RecordsService(new MemoryStorage(), new Map([[TRACK, track]]), {
+      now: () => clock++,
+      random: () => 0.5,
+      allowClear: false,
+    });
+    await once.addMarks(TRACK, packSegments(trail(2, 45)));
+    await once.addMarks(TRACK, packSegments(trail(2, 45)));
+    const expected = unpackTileBundle(await once.tilesSince(TRACK, 0));
+
+    await Promise.all([
+      service.addMarks(TRACK, packSegments(trail(2, 45))),
+      service.addMarks(TRACK, packSegments(trail(2, 45))),
+    ]);
+    const together = unpackTileBundle(await service.tilesSince(TRACK, 0));
+    expect(together.version).toBe(2);
+    expect(await gunzip(new Uint8Array(together.tiles[0].data))).toEqual(
+      await gunzip(new Uint8Array(expected.tiles[0].data)),
+    );
+  });
+
   it('keeps the version when nothing was drawn', async () => {
     expect(await service.addMarks(TRACK, packSegments([]))).toEqual({ version: 0 });
   });

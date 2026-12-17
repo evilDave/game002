@@ -36,7 +36,7 @@
       top 10 with ties by earlier time, the player's own place; verify with `npm test`
 - [x] 3.4 Write the tile-merging logic test-first: marks merged into the right tiles, versions
       raised, `since` returns only changed tiles, gzip round trip; verify with `npm test`
-- [ ] 3.5 Implement the `Records` Durable Object (SQLite `RecordsStorage`) and the Worker's
+- [x] 3.5 Implement the `Records` Durable Object (SQLite `RecordsStorage`) and the Worker's
       routing for every request in design decision 6, with clear refused unless `ALLOW_CLEAR`;
       verify `npm run typecheck` passes
 - [ ] 3.6 Add `scripts/smokeServer.ts`, which plays two players against the running local server
