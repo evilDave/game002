@@ -54,6 +54,20 @@ Without the server (for example on GitHub Pages) the game keeps its records in t
 
 ## Deployment
 
-Every push to `main` runs the same checks and the build in GitHub Actions
-([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys to GitHub Pages. If
-any check fails, the live site is left as it was.
+There are two copies of the game:
+
+- **Cloudflare, with shared records** (the leaderboard, best lines and everyone's tyre marks).
+  Deploying is started by hand: on GitHub, open **Actions → Deploy to Cloudflare → Run workflow**
+  ([.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml)). It runs
+  the checks, builds, and deploys the game and the records server together with
+  `wrangler deploy`. It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (a Cloudflare API
+  token made from the "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. The game
+  is then at `https://game002.<account-subdomain>.workers.dev/`.
+- **GitHub Pages, with records kept in each browser.** Every push to `main` runs the same checks
+  and the build ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys to
+  https://evildave.github.io/game002/. If any check fails, the live site is left as it was.
+
+To roll back the Cloudflare copy, open the Cloudflare dashboard, **Workers & Pages → game002 →
+Deployments**, and roll back to an earlier deployment. The records stay as they are: a rollback
+changes the code, not the data. Shared records cannot be cleared on Cloudflare; only the local
+server allows it.

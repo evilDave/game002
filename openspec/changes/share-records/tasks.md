@@ -72,7 +72,7 @@
 
 ## 6. Deployment
 
-- [ ] 6.1 Add `.github/workflows/deploy-cloudflare.yml`, started by hand: checks, build,
+- [x] 6.1 Add `.github/workflows/deploy-cloudflare.yml`, started by hand: checks, build,
       `wrangler deploy` with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets;
       describe deploying and rolling back in README.md; verify the workflow file passes
       `npx prettier --check` and its steps match the README
