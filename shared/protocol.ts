@@ -1,5 +1,91 @@
 /**
- * What the game and the records server say to each other. Raise the protocol number whenever a
+ * What the game and the records server say to each other (see
+ * openspec/changes/share-records/design.md, decision 6). Raise the protocol number whenever a
  * request or answer changes in a way an older game would misread.
  */
 export const PROTOCOL_VERSION = 1;
+
+/** Where the server's requests start, relative to the game's page. */
+export const API_BASE = 'api/';
+
+/** The header carrying the player's secret key. */
+export const PLAYER_KEY_HEADER = 'X-Player-Key';
+
+/** A player key: what `crypto.randomUUID()` makes, or similar. */
+export const PLAYER_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+export const LIMITS = {
+  /** Places shown at the top of a leaderboard. */
+  boardSize: 10,
+  /** Largest packed marks a request may carry, bytes: what fits in a page-closing request. */
+  maxMarksBytes: 64 * 1024,
+  /** Largest packed best line, bytes: about 12 minutes of driving. */
+  maxLineBytes: 1024 * 1024,
+  /** Longest finished time accepted, seconds. */
+  maxRunSeconds: 3600,
+  /** No run can average more than this along the road, metres per second. */
+  maxAverageSpeedMps: 60,
+  /** How far outside the map a mark may reach and still be accepted (wheels at the wall), metres. */
+  mapMarginM: 5,
+};
+
+/** Request paths, after `API_BASE`. */
+export const PATHS = {
+  health: 'health',
+  player: 'player',
+  playerName: 'player/name',
+  board: (track: string) => `tracks/${track}/board`,
+  line: (track: string, whose: LineOwner) => `tracks/${track}/lines/${whose}`,
+  runs: (track: string, timeSeconds: number) => `tracks/${track}/runs?time=${timeSeconds}`,
+  marks: (track: string) => `tracks/${track}/marks`,
+  tiles: (track: string, since: number) => `tracks/${track}/tiles?since=${since}`,
+  clear: (track: string) => `tracks/${track}/clear`,
+};
+
+/** Whose best line: the record holder's, or the asking player's own. */
+export type LineOwner = 'record' | 'mine';
+
+export interface HealthAnswer {
+  ok: true;
+  protocol: number;
+}
+
+export interface PlayerAnswer {
+  name: string;
+  /** Whether the player has chosen their name (false while they have the suggested one). */
+  chosenName: boolean;
+}
+
+export interface NameRequest {
+  name: string;
+}
+
+export interface BoardEntry {
+  /** 1 for the record. */
+  place: number;
+  name: string;
+  timeSeconds: number;
+  /** Whether this is the asking player's own entry. */
+  you: boolean;
+}
+
+export interface BoardAnswer {
+  /** The fastest times, fastest first, at most `LIMITS.boardSize`. */
+  top: BoardEntry[];
+  /** The asking player's own entry, or null if they have no time on this track. */
+  you: BoardEntry | null;
+}
+
+export interface RunAnswer {
+  /** Whether the run became the player's best. */
+  best: boolean;
+}
+
+export interface MarksAnswer {
+  /** The track's tile version after adding the marks. */
+  version: number;
+}
+
+export interface ErrorAnswer {
+  error: string;
+}
