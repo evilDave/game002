@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs the same checks as the deploy workflow over the whole repo.
+# Called by the pre-commit and pre-push hooks; any failure blocks the commit or push.
+set -e
+echo "Running lint, typecheck, format and test checks ($1)..."
+npm run --silent lint
+npm run --silent typecheck
+npm run --silent format:check
+npm run --silent test
