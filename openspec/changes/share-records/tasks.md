@@ -31,7 +31,7 @@
 - [x] 3.2 Write `shared/protocol.ts` (paths, request and answer shapes, protocol number) and the
       server's request parsing and validation test-first: unknown tracks, implausible times,
       off-map segments and oversized bodies refused; verify with `npm test`
-- [ ] 3.3 Write the players and leaderboard logic test-first against an in-memory
+- [x] 3.3 Write the players and leaderboard logic test-first against an in-memory
       `RecordsStorage`: new player with a suggested name, rename, best replaced only when faster,
       top 10 with ties by earlier time, the player's own place; verify with `npm test`
 - [ ] 3.4 Write the tile-merging logic test-first: marks merged into the right tiles, versions
