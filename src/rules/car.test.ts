@@ -96,6 +96,60 @@ describe('stepCar', () => {
   });
 });
 
+describe('handling owner found wrong in play', () => {
+  const atSpeed = (surface: Surface) => {
+    let car = drive(carAtRest(0, 0, 0), { accelerate: true }, 3, 'tarmac');
+    car = { ...car, forwardSpeed: 25 };
+    return drive(car, {}, 0, surface);
+  };
+
+  it('still steers while braking hard on grass', () => {
+    const car = drive(atSpeed('grass'), { brake: true, steer: 1 }, 1, 'grass');
+    expect(car.heading).toBeGreaterThan(0.35);
+  });
+
+  it('still steers while braking hard on tarmac', () => {
+    const car = drive(atSpeed('tarmac'), { brake: true, steer: 1 }, 1, 'tarmac');
+    expect(car.heading).toBeGreaterThan(0.35);
+  });
+
+  it('can still be steered out of a slide', () => {
+    let car = drive(atSpeed('gravel'), { steer: 1, handbrake: true }, 0.6, 'gravel');
+    const before = car.yawRate;
+    car = drive(car, { steer: -1 }, 0.4, 'gravel');
+    expect(car.yawRate).toBeLessThan(before - 0.5);
+  });
+
+  it('holds a steady corner at speed on the throttle without spinning', () => {
+    const car = drive(atSpeed('gravel'), { accelerate: true, steer: 0.5 }, 2, 'gravel');
+    expect(Math.abs(car.sideSpeed)).toBeLessThan(8);
+    expect(car.yawRate).toBeGreaterThan(0.2);
+    expect(car.yawRate).toBeLessThan(1);
+  });
+
+  it('straightens out of a slide when the steering is centred', () => {
+    let car = drive(atSpeed('gravel'), { steer: 1, handbrake: true }, 0.6, 'gravel');
+    const before = car.yawRate;
+    car = drive(car, {}, 1, 'gravel');
+    expect(Math.abs(car.yawRate)).toBeLessThan(before / 2);
+  });
+
+  it('slows down noticeably on tarmac with the accelerator released', () => {
+    const car = drive(atSpeed('tarmac'), {}, 3, 'tarmac');
+    expect(car.forwardSpeed).toBeLessThan(21);
+  });
+
+  it('slows down quickly on grass with the accelerator released', () => {
+    const car = drive(atSpeed('grass'), {}, 3, 'grass');
+    expect(car.forwardSpeed).toBeLessThan(12);
+  });
+
+  it('cannot go fast across grass even at full throttle', () => {
+    const car = drive(carAtRest(0, 0, 0), { accelerate: true }, 15, 'grass');
+    expect(car.forwardSpeed).toBeLessThan(22);
+  });
+});
+
 describe('wheelPositions', () => {
   it('puts the front wheels ahead and the left wheels to the left', () => {
     const [frontLeft, frontRight, rearLeft] = wheelPositions(

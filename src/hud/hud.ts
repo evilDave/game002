@@ -1,4 +1,5 @@
 import { TEXTS } from '../config/texts';
+import type { ArrowPlacement } from './edgeArrow';
 import { formatTime } from './formatTime';
 
 /** The HTML laid over the game: times, gates, countdown, messages and the start screen. */
@@ -9,6 +10,7 @@ export class Hud {
   private readonly countdown: HTMLElement;
   private readonly message: HTMLElement;
   private readonly steeringMarker: HTMLElement;
+  private readonly gateArrow: HTMLElement;
   readonly startScreen: HTMLElement;
   readonly title: HTMLElement;
 
@@ -22,11 +24,13 @@ export class Hud {
       </div>
       <div class="hud-countdown" data-id="countdown"></div>
       <div class="hud-message" data-id="message"></div>
+      <div class="hud-gate-arrow" data-id="arrow"></div>
       <div class="hud-steering"><div class="hud-steering-centre"></div><div class="hud-steering-marker" data-id="steer"></div></div>
       <div class="start-screen" data-id="start">
         <h1 data-id="title">${TEXTS.title}</h1>
         <p class="start-prompt">${TEXTS.startPrompt}</p>
-        ${TEXTS.controlsHelp.map((line) => `<p class="start-help">${line}</p>`).join('')}
+        ${TEXTS.controlsHelp.map((line) => `<p class="start-help desktop-only">${line}</p>`).join('')}
+        ${TEXTS.touchHelp.map((line) => `<p class="start-help touch-only">${line}</p>`).join('')}
       </div>`;
     document.body.appendChild(root);
     const find = (id: string) => root.querySelector(`[data-id="${id}"]`) as HTMLElement;
@@ -36,6 +40,7 @@ export class Hud {
     this.countdown = find('countdown');
     this.message = find('message');
     this.steeringMarker = find('steer');
+    this.gateArrow = find('arrow');
     this.startScreen = find('start');
     this.title = find('title');
   }
@@ -65,7 +70,7 @@ export class Hud {
     this.message.innerHTML = `
       <div>${TEXTS.finished} <b>${formatTime(seconds)}</b></div>
       ${newBest ? `<div class="new-best">${TEXTS.newBest}</div>` : ''}
-      <div class="small">${TEXTS.restartPrompt}</div>`;
+      <div class="small">${isTouch() ? TEXTS.touchRestartPrompt : TEXTS.restartPrompt}</div>`;
     this.message.classList.add('shown');
   }
 
@@ -73,10 +78,22 @@ export class Hud {
     this.message.classList.remove('shown');
   }
 
+  /** Shows the arrow towards the next gate, or hides it (null). */
+  showGateArrow(placement: ArrowPlacement | null): void {
+    this.gateArrow.style.display = placement ? 'block' : 'none';
+    if (placement) {
+      this.gateArrow.style.transform = `translate(${placement.x}px, ${placement.y}px) rotate(${placement.angle}rad)`;
+    }
+  }
+
   /** Steering position, -1 (full right) to 1 (full left). */
   showSteering(steer: number): void {
     this.steeringMarker.style.left = `${50 - steer * 50}%`;
   }
+}
+
+function isTouch(): boolean {
+  return document.body.classList.contains('touch');
 }
 
 function element(tag: string, className: string): HTMLElement {

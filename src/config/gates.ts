@@ -14,4 +14,6 @@ export const GATES_CONFIG = {
   nextLineWidthM: 0.25,
   /** Opacity of the line drawn across the next gate, 0 to 1. */
   nextLineAlpha: 0.5,
+  /** Gap between the next-gate arrow and the screen's edge, pixels. */
+  arrowMarginPx: 36,
 };

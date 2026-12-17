@@ -1,9 +1,11 @@
 import { CountdownBeep } from './audio/countdownBeep';
 import { CAR_CONFIG } from './config/car';
+import { GATES_CONFIG } from './config/gates';
 import { MARKS_CONFIG } from './config/marks';
 import { RUN_CONFIG } from './config/run';
 import { SURFACE_CONFIG } from './config/surfaces';
 import { TEXTS } from './config/texts';
+import { edgeArrow } from './hud/edgeArrow';
 import type { Hud } from './hud/hud';
 import type { Controls } from './input/controls';
 import type { CarView } from './render/carView';
@@ -138,6 +140,27 @@ export class Game {
     bestMarks.flush();
     hud.showTime(this.run.finishTime ?? this.run.elapsed);
     hud.showGates(this.run.nextGate, track.gates.length);
+    this.showGateArrow();
+  }
+
+  /** Points to the next gate when it is off screen. */
+  private showGateArrow(): void {
+    const { track, camera, hud } = this.parts;
+    const gate = track.gates[this.run.nextGate];
+    if (!this.started || !gate || this.run.phase === 'finished') {
+      hud.showGateArrow(null);
+      return;
+    }
+    const centre = { x: (gate.a.x + gate.b.x) / 2, y: (gate.a.y + gate.b.y) / 2 };
+    hud.showGateArrow(
+      edgeArrow(
+        centre,
+        camera.view,
+        window.innerWidth,
+        window.innerHeight,
+        GATES_CONFIG.arrowMarginPx,
+      ),
+    );
   }
 
   private physicsStep(input: ReturnType<Controls['read']>, dt: number): void {

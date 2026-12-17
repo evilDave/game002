@@ -6,6 +6,8 @@ export const CONTROLS_CONFIG = {
   keySteerRatePerS: 3,
   /** How fast the steering from the arrow keys returns to straight once released, share of full lock per second. */
   keyReturnRatePerS: 5,
+  /** How far a thumb drags sideways for full steering lock on a touch screen, pixels. */
+  touchSteerRangePx: 70,
   /** Keys for each action, as KeyboardEvent.code values. */
   keys: {
     accelerate: ['KeyX'],

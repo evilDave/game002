@@ -10,7 +10,7 @@ wins where the two differ.
 ## This game
 
 - Design: [docs/design.md](docs/design.md).
-- Deployed at https://pointful-dave.github.io/game002/ on every push to `main`.
+- Deployed at https://evildave.github.io/game002/ on every push to `main`.
 - Subagents: not for now; one agent working on main while the game is small.
 - Platforms: desktop, phones and tablets (iPad) from the start.
 

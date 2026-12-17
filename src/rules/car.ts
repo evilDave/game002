@@ -116,7 +116,8 @@ export function stepCar(
 
   // Steering: the wheels turn towards the asked angle at a limited rate, and less at speed.
   const speed = Math.hypot(state.forwardSpeed, state.sideSpeed);
-  const maxAngle = c.maxSteerAngleRad / (1 + speed / c.steerHalvingSpeedMps);
+  // Only forward speed narrows the steering, so a sideways slide does not take the steering away.
+  const maxAngle = c.maxSteerAngleRad / (1 + Math.abs(state.forwardSpeed) / c.steerHalvingSpeedMps);
   const targetAngle = clamp(input.steer, -1, 1) * maxAngle;
   const steerStep = c.steerRateRadPerS * dt;
   const steerAngle =
@@ -151,11 +152,27 @@ export function stepCar(
   }
 
   const direction = Math.sign(vx);
-  let frontFx = drive * c.frontDriveShare;
-  let rearFx = drive * (1 - c.frontDriveShare);
+  const frontLoad = (m * g * b) / wheelbase;
+  const rearLoad = (m * g * a) / wheelbase;
+  const rearGrip = input.handbrake ? c.handbrakeRearGripFactor : 1;
+  const frontGripForce = frontSurface.grip * frontLoad;
+  const rearGripForce = rearSurface.grip * rearGrip * rearLoad;
+
+  // Traction control: never more than a share of the grip, so the tyres keep cornering.
+  const driveLimit = (share: number, grip: number) =>
+    clamp(drive * share, -c.tractionGripShare * grip, c.tractionGripShare * grip);
+  let frontFx = driveLimit(c.frontDriveShare, frontGripForce);
+  let rearFx = driveLimit(1 - c.frontDriveShare, rearGripForce);
   if (braking) {
-    frontFx -= direction * c.brakeForceN * c.frontBrakeShare;
-    rearFx -= direction * c.brakeForceN * (1 - c.frontBrakeShare);
+    // Anti-lock brakes: never more than a share of the grip, so the wheels keep steering.
+    frontFx -=
+      direction * Math.min(c.brakeForceN * c.frontBrakeShare, c.absGripShare * frontGripForce);
+    rearFx -=
+      direction * Math.min(c.brakeForceN * (1 - c.frontBrakeShare), c.absGripShare * rearGripForce);
+  }
+  if (!input.accelerate && drive === 0) {
+    frontFx -= direction * c.engineBrakingN * c.frontDriveShare;
+    rearFx -= direction * c.engineBrakingN * (1 - c.frontDriveShare);
   }
   if (input.handbrake) rearFx -= direction * c.handbrakeForceN;
 
@@ -168,31 +185,47 @@ export function stepCar(
   let frontFy = -c.frontCorneringStiffnessNPerRad * frontSlipAngle;
   let rearFy = -c.rearCorneringStiffnessNPerRad * rearSlipAngle;
 
-  // Never push harder sideways than it takes to stop the axle's sideways slide this step.
-  const frontLoad = (m * g * b) / wheelbase;
-  const rearLoad = (m * g * a) / wheelbase;
-  frontFy = clamp(frontFy, ...stopLimit((frontLoad / g) * frontSideVelocity, dt));
-  rearFy = clamp(rearFy, ...stopLimit((rearLoad / g) * rearSideVelocity, dt));
+  // Near a standstill, never push harder sideways than it takes to stop the axle's sideways
+  // slide this step, so the tyres do not judder. (At speed this would cancel the steering.)
+  if (Math.abs(vx) < c.slipAngleMinSpeedMps && !steering(input)) {
+    frontFy = clamp(frontFy, ...stopLimit((frontLoad / g) * frontSideVelocity, dt));
+    rearFy = clamp(rearFy, ...stopLimit((rearLoad / g) * rearSideVelocity, dt));
+  }
 
   // Each axle's grip is a circle: forward and sideways forces share it.
-  const rearGrip = input.handbrake ? c.handbrakeRearGripFactor : 1;
-  const front = limitToGrip(frontFx, frontFy, frontSurface.grip * frontLoad);
-  const rear = limitToGrip(rearFx, rearFy, rearSurface.grip * rearGrip * rearLoad);
+  const front = limitToGrip(frontFx, frontFy, frontGripForce);
+  const rear = limitToGrip(rearFx, rearFy, rearGripForce);
 
-  // Rolling resistance and air drag.
+  // Rolling resistance, drag from the ground (long grass, deep gravel) and air drag.
   const rolling =
     frontSurface.rollingResistance * frontLoad + rearSurface.rollingResistance * rearLoad;
+  const groundDrag = -((frontSurface.dragNPerMps + rearSurface.dragNPerMps) / 2) * vx;
   const dragX = -c.dragNPerMps2 * speed * vx;
   const dragY = -c.dragNPerMps2 * speed * state.sideSpeed;
   const rollingX = -direction * rolling;
 
   const fx = front.fx * Math.cos(steerAngle) - front.fy * Math.sin(steerAngle) + rear.fx;
   const fy = front.fx * Math.sin(steerAngle) + front.fy * Math.cos(steerAngle) + rear.fy;
-  let forwardSpeed = vx + ((fx + dragX + rollingX) / m + state.yawRate * state.sideSpeed) * dt;
+  let forwardSpeed =
+    vx + ((fx + dragX + rollingX + groundDrag) / m + state.yawRate * state.sideSpeed) * dt;
   let sideSpeed = state.sideSpeed + ((fy + dragY) / m - state.yawRate * vx) * dt;
+  // While either axle slides, the steering still turns the car, scaled by the grip under the
+  // front wheels and faded in from a standstill, and the rotation is damped, so in a slide the
+  // steering sets how fast the car rotates.
+  const sliding = front.sliding || rear.sliding;
+  const slideSteer = sliding
+    ? (steerAngle / c.maxSteerAngleRad) *
+      c.slideSteerTorqueNm *
+      frontSurface.grip *
+      Math.min(1, Math.abs(vx) / 5) *
+      (direction || 1)
+    : 0;
   let yawRate =
     state.yawRate +
-    ((a * (front.fy * Math.cos(steerAngle) + front.fx * Math.sin(steerAngle)) - b * rear.fy) /
+    ((a * (front.fy * Math.cos(steerAngle) + front.fx * Math.sin(steerAngle)) -
+      b * rear.fy +
+      slideSteer -
+      (sliding ? c.slideYawDampingNmPerRadPerS * state.yawRate : 0)) /
       c.yawInertiaKgM2) *
       dt;
 
@@ -230,6 +263,10 @@ export function stepCar(
     slipMps: i < 2 ? frontSlip : rearSlip,
   }));
   return { car, wheels };
+}
+
+function steering(input: CarInput): boolean {
+  return Math.abs(input.steer) > 0.01;
 }
 
 function stopLimit(momentum: number, dt: number): [number, number] {

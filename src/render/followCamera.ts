@@ -4,6 +4,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Engine } from '@babylonjs/core/Engines/engine';
 import type { Scene } from '@babylonjs/core/scene';
 import { CAMERA_CONFIG } from '../config/camera';
+import type { CameraView } from '../hud/edgeArrow';
 import type { CarState } from '../rules/car';
 import { wrapAngle } from '../rules/geometry';
 import { yawFor } from './carView';
@@ -13,6 +14,8 @@ export class FollowCamera {
   private readonly camera: FreeCamera;
   private heading = 0;
   private viewShortSide: number = CAMERA_CONFIG.viewShortSideM;
+  /** What the camera shows, as of the last update. */
+  readonly view: CameraView = { centre: { x: 0, y: 0 }, heading: 0, halfWidthM: 1, halfHeightM: 1 };
 
   constructor(
     scene: Scene,
@@ -61,5 +64,9 @@ export class FollowCamera {
       car.y + Math.sin(this.heading) * ahead,
     );
     this.camera.rotation.y = yawFor(this.heading);
+    this.view.centre = { x: this.camera.position.x, y: this.camera.position.z };
+    this.view.heading = this.heading;
+    this.view.halfWidthM = halfWidth;
+    this.view.halfHeightM = halfHeight;
   }
 }

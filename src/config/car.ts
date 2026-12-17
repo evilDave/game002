@@ -21,6 +21,8 @@ export const CAR_CONFIG = {
   enginePowerW: 150000,
   /** Share of drive force sent to the front wheels, 0 (rear-wheel drive) to 1. */
   frontDriveShare: 0.4,
+  /** Traction control: the most of an axle's grip the engine may use, leaving the rest for cornering, 0 to 1. */
+  tractionGripShare: 0.65,
   /** Pulling force in reverse, newtons. */
   reverseForceN: 3500,
   /** Fastest speed in reverse, metres per second. */
@@ -30,6 +32,10 @@ export const CAR_CONFIG = {
   brakeForceN: 15000,
   /** Share of foot-brake force on the front wheels, 0 to 1. */
   frontBrakeShare: 0.6,
+  /** Anti-lock brakes: the most of an axle's grip the foot brake may use, leaving the rest for steering, 0 to 1. */
+  absGripShare: 0.75,
+  /** Engine braking with the accelerator released, newtons. */
+  engineBrakingN: 1400,
   /** Force of the handbrake on the rear wheels, newtons. */
   handbrakeForceN: 6000,
   /** Rear grip while the handbrake is on, as a share of normal grip. */
@@ -45,6 +51,10 @@ export const CAR_CONFIG = {
   rearCorneringStiffnessNPerRad: 100000,
   /** Lowest forward speed used when working out slip angles, so they stay sane near a standstill, metres per second. */
   slipAngleMinSpeedMps: 3,
+  /** Extra turning force from the steering while sliding, so a sliding car can still be steered, newton metres at full lock. */
+  slideSteerTorqueNm: 3500,
+  /** Resistance to spinning while sliding, so a slide settles and the steering sets the rotation, newton metres per (radian per second). */
+  slideYawDampingNmPerRadPerS: 1600,
   /** How far a fully locked or spinning wheel counts as sliding, metres per second of slip. */
   wheelspinSlipMps: 6,
 

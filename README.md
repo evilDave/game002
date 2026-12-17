@@ -3,7 +3,7 @@
 A top-down rally time trial where every run you have ever driven stays on the ground as tyre marks, and your best line shows apart from the rest. Built with [Vite](https://vite.dev), TypeScript and
 [Babylon.js](https://www.babylonjs.com).
 
-Play it at https://pointful-dave.github.io/game002/.
+Play it at https://evildave.github.io/game002/.
 
 ## Getting started
 

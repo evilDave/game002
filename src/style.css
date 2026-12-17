@@ -182,8 +182,8 @@ body {
 
 .dev-button {
   position: fixed;
-  right: 12px;
-  bottom: 12px;
+  right: 72px;
+  top: 20px;
   z-index: 20;
   padding: 6px 12px;
   font: inherit;
@@ -262,4 +262,117 @@ body {
   background: #222;
   color: #eee;
   border: 1px solid #555;
+}
+
+.hud-gate-arrow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  margin: -16px 0 0 -14px;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-bottom: 32px solid #ff8c0d;
+  transform-origin: 14px 16px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7));
+  display: none;
+}
+
+body:not(.touch) .touch-only,
+body.touch .desktop-only {
+  display: none;
+}
+
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
+.touch-steer-zone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-ring {
+  position: absolute;
+  width: 160px;
+  height: 56px;
+  margin: -28px 0 0 -80px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 28px;
+  display: none;
+}
+
+.touch-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  background: rgba(255, 178, 30, 0.75);
+}
+
+.touch-button {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 50%;
+  background: rgba(20, 24, 20, 0.45);
+  color: #fff;
+  font:
+    600 16px system-ui,
+    sans-serif;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.touch-button.held {
+  background: rgba(255, 178, 30, 0.55);
+}
+
+.touch-accelerate {
+  right: 24px;
+  bottom: 40px;
+  width: 104px;
+  height: 104px;
+}
+
+.touch-brake {
+  right: 142px;
+  bottom: 28px;
+  width: 88px;
+  height: 88px;
+}
+
+.touch-handbrake {
+  right: 36px;
+  bottom: 158px;
+  width: 76px;
+  height: 76px;
+  font-size: 12px;
+}
+
+.touch-restart {
+  top: 12px;
+  right: 12px;
+  width: 48px;
+  height: 48px;
+  font-size: 24px;
 }
