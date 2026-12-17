@@ -39,7 +39,7 @@
 - [x] 3.5 Implement the `Records` Durable Object (SQLite `RecordsStorage`) and the Worker's
       routing for every request in design decision 6, with clear refused unless `ALLOW_CLEAR`;
       verify `npm run typecheck` passes
-- [ ] 3.6 Add `scripts/smokeServer.ts`, which plays two players against the running local server
+- [x] 3.6 Add `scripts/smokeServer.ts`, which plays two players against the running local server
       (names, runs, board, lines, marks, tiles, clear); verify it passes against `npm start`, and
       time a 48 KB marks request (design risk 1)
 

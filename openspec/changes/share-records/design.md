@@ -176,6 +176,9 @@ and an in-memory one in tests. The SQL itself is checked by a smoke script again
 - [Free-plan CPU limits on a request that merges many segments] → A request carries at
   most about 10,000 pieces (the 48 KB limit). Measure one in `wrangler dev`; if it is too slow,
   lower the limit so long runs send more often.
+  Measured on 18 December 2026 with `scripts/smokeServer.ts` against `wrangler dev` on the
+  owner's Mac: a 48 KB send (about 9,800 pieces over 18 tiles) took 75 to 165 ms. Measure again
+  once deployed.
 - [Shared tiles grow as marks fill them, so the first download grows] → Gzip keeps sparse tiles
   small. If loading gets slow, switch to darkness-only pixels (decision 3's alternative) or a lower
   resolution for the shared layer. Neither changes the specs.

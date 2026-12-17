@@ -46,6 +46,10 @@ No Cloudflare account is needed to work locally. The local server keeps its reco
 To check the server is up, open <http://localhost:5173/api/health> (or whichever port Vite
 reports); it answers `{"ok":true,...}`.
 
+To check every request, run `npx tsx scripts/smokeServer.ts http://localhost:5173` (with Vite's
+port) while `npm start` runs. It plays two players against the local server and clears the first
+track's records afterwards.
+
 Without the server (for example on GitHub Pages) the game keeps its records in the browser.
 
 ## Deployment
