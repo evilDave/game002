@@ -25,7 +25,7 @@
 
 ## 3. Server records
 
-- [ ] 3.1 Write `shared/segmentCodec.ts` and `shared/names.ts` test-first (pack and unpack
+- [x] 3.1 Write `shared/segmentCodec.ts` and `shared/names.ts` test-first (pack and unpack
       segments as chains, 5 bytes a piece; clean names and suggest "Driver NNNN"); verify with
       `npm test`
 - [ ] 3.2 Write `shared/protocol.ts` (paths, request and answer shapes, protocol number) and the
