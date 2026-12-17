@@ -2,14 +2,14 @@
 
 ## 1. One mark-drawing routine
 
-- [ ] 1.1 Add `shared/` to the TypeScript, ESLint and Vitest set-up (included by the game's
+- [x] 1.1 Add `shared/` to the TypeScript, ESLint and Vitest set-up (included by the game's
       `tsconfig.json`), and verify `npm run typecheck` and `npm run lint` pass with an empty module
       there
-- [ ] 1.2 Write `shared/markRaster.ts` test-first (design decision 4): a segment drawn into RGBA
+- [x] 1.2 Write `shared/markRaster.ts` test-first (design decision 4): a segment drawn into RGBA
       tile buffers covers the pixels within half a tyre width with square ends, softened edges,
       source-over blending, and segments crossing tile edges draw into every tile they touch;
       verify with `npm test`
-- [ ] 1.3 Make `MarkLayer` draw through `markRaster` into per-tile buffers and copy changed areas
+- [x] 1.3 Make `MarkLayer` draw through `markRaster` into per-tile buffers and copy changed areas
       to the textures, keeping PNG save and restore for the browser store; verify in the browser
       (`npm start`) that marks and the amber line look as before, with no console errors, and
       record the change in docs/design.md
