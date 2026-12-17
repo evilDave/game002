@@ -1,0 +1,25 @@
+schema: spec-driven
+skillsScope: project
+
+# Project context: constraints for every artifact and workflow that agents cannot read from the
+# code. General project rules are in CLAUDE.md and the game method it imports.
+context: |
+  Tests run with Vitest (npm test) and are written first wherever the code can be tested: rules,
+  shared code and the server's logic are plain TypeScript with no engine or Cloudflare imports.
+  Each task names the check that shows it is done (a test, a command, or something to try in the
+  browser on the local dev server).
+  docs/design.md is the living design document. Specs here hold requirements; docs/design.md
+  holds the decisions that are built, in plain language, with their reasons.
+
+operations:
+  apply:
+    guidance:
+      - Before starting, read CLAUDE.md and docs/design.md as well as the change's own files.
+      - Tick a task's box in the same commit as its work, and commit at the end of each coherent
+        piece of work, with lint, typecheck, format:check and tests passing. Never push; the
+        owner asks for pushes.
+      - If building shows that a decision in design.md or a requirement in the specs is wrong or
+        incomplete, stop and ask the owner, then update design.md or the spec in the same commit
+        as the code that follows from it.
+      - Ask the owner before adding any dependency not already named in design.md, and before any
+        step that needs their accounts or secrets.
