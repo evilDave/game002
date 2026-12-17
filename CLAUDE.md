@@ -16,5 +16,7 @@ wins where the two differ.
 
 ## Current work
 
-Nothing in progress yet. When a larger piece of work is planned (an OpenSpec change), name it here
-with where to continue from, so any agent can pick it up.
+- **Sharing records** (OpenSpec change `share-records` in `openspec/changes/share-records/`): a
+  Cloudflare server keeping the leaderboard, best lines and everyone's tyre marks. Continue from
+  the first unticked task in its `tasks.md`. Task 6.2 needs the owner (Cloudflare token and
+  GitHub secrets).
