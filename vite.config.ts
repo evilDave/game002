@@ -23,7 +23,8 @@ function localRecordsServer(): Plugin {
   };
   return {
     name: 'local-records-server',
-    apply: 'serve',
+    // Only for the dev server: not for builds, nor when Vitest loads this file to run the tests.
+    apply: (_config, { command }) => command === 'serve' && !process.env.VITEST,
     configureServer(vite) {
       // wrangler.jsonc serves the built game from dist/, and wrangler will not start without it.
       mkdirSync('dist', { recursive: true });
