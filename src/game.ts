@@ -23,6 +23,7 @@ import {
 } from './rules/run';
 import type { Track } from './rules/track';
 import type { BestRun, RecordStore } from './storage/records';
+import type { SharedRecords, SharedView } from './storage/sharedRecords';
 
 export interface GameParts {
   track: Track;
@@ -33,8 +34,11 @@ export interface GameParts {
   camera: FollowCamera;
   /** Every run's marks, built up over all runs. */
   allMarks: MarkLayer;
-  /** The best run's marks, drawn apart. */
+  /** The player's best run's marks, drawn apart. */
   bestMarks: MarkLayer;
+  /** The record run's marks, when someone else holds the record. */
+  recordMarks: MarkLayer;
+  /** Records kept in the browser, used when there is no server. */
   store: RecordStore;
 }
 
@@ -50,6 +54,8 @@ export class Game {
   private beep: CountdownBeep | null = null;
   private saveTimer: number | undefined;
   private started = false;
+  /** The records server's records for this track, or null when playing without the server. */
+  private shared: SharedRecords | null = null;
 
   constructor(private readonly parts: GameParts) {
     this.run = startRun(parts.track, this.settings());
@@ -60,10 +66,13 @@ export class Game {
     parts.controls.onRestart = () => {
       if (this.started) this.restart();
     };
-    window.addEventListener('pagehide', () => void this.saveMarks());
+    window.addEventListener('pagehide', () => {
+      if (this.shared) this.shared.pageClosing();
+      else void this.saveMarks();
+    });
   }
 
-  /** Loads the saved marks and best run for this track. */
+  /** Loads the marks and best run kept in the browser, for playing without the server. */
   async loadRecords(): Promise<void> {
     const { store, track, allMarks, hud } = this.parts;
     const [best, tiles] = await Promise.all([
@@ -75,6 +84,15 @@ export class Game {
     hud.showBest(best?.timeSeconds ?? null);
   }
 
+  /** Loads this track's shared records from the server, and keeps them from now on. */
+  async loadShared(shared: SharedRecords): Promise<void> {
+    const view = await shared.load();
+    this.shared = shared;
+    this.showShared(view);
+    this.setBest(view.best);
+    this.parts.hud.showBest(view.best?.timeSeconds ?? null);
+  }
+
   /** The first start, from the start screen's click or tap (which also allows sound). */
   begin(audio: AudioContext): void {
     this.beep = new CountdownBeep(audio);
@@ -84,7 +102,8 @@ export class Game {
 
   restart(): void {
     const { track, camera, gatesView, hud } = this.parts;
-    this.scheduleSave(0);
+    if (this.shared) void this.refreshShared();
+    else this.scheduleSave(0);
     this.run = startRun(track, this.settings());
     this.recorder = newMarkRecorder();
     this.runSegments = [];
@@ -97,10 +116,12 @@ export class Game {
   }
 
   async clearRecords(): Promise<void> {
-    const { store, track, allMarks, bestMarks, hud } = this.parts;
-    await store.clear(track.key);
+    const { store, track, allMarks, bestMarks, recordMarks, hud } = this.parts;
+    if (this.shared) await this.shared.clear();
+    else await store.clear(track.key);
     allMarks.clear();
     bestMarks.clear();
+    recordMarks.clear();
     this.best = null;
     hud.showBest(null);
     if (this.started) this.restart();
@@ -138,6 +159,7 @@ export class Game {
     camera.update(this.run.car, dt);
     allMarks.flush();
     bestMarks.flush();
+    this.parts.recordMarks.flush();
     hud.showTime(this.run.finishTime ?? this.run.elapsed);
     hud.showGates(this.run.nextGate, track.gates.length);
     this.showGateArrow();
@@ -179,7 +201,8 @@ export class Game {
       allMarks.draw(segment, SURFACE_CONFIG[segment.surface].markColour);
       if (!wasFinished) this.runSegments.push(segment);
     }
-    if (marks.segments.length > 0) this.scheduleSave(MARKS_CONFIG.saveDelaySeconds);
+    if (this.shared) this.shared.outbox.add(marks.segments);
+    else if (marks.segments.length > 0) this.scheduleSave(MARKS_CONFIG.saveDelaySeconds);
 
     if (step.clearedGate !== null) gatesView.show(this.run.nextGate);
     if (!wasFinished && this.run.phase === 'finished' && this.run.finishTime !== null) {
@@ -194,9 +217,53 @@ export class Game {
       const best = { timeSeconds: time, segments: this.runSegments };
       this.setBest(best);
       hud.showBest(time);
-      void store.saveBest(track.key, best);
+      if (!this.shared) void store.saveBest(track.key, best);
     }
     hud.showFinish(time, newBest);
+    if (this.shared) void this.sendFinish(this.shared, time, newBest);
+  }
+
+  /** Sends a finished run's marks, and the run itself if it is a new best, then shows the board. */
+  private async sendFinish(shared: SharedRecords, time: number, newBest: boolean): Promise<void> {
+    try {
+      void shared.outbox.endRun();
+      if (newBest) await shared.submitRun(time, this.runSegments);
+      this.showShared(await shared.refreshBoard());
+    } catch {
+      // The server is unreachable for now: play carries on, and the marks are sent later.
+    }
+  }
+
+  /** After a restart: sends the last run's marks and shows what others have done meanwhile. */
+  private async refreshShared(): Promise<void> {
+    try {
+      this.showShared(await this.shared!.refresh());
+    } catch {
+      // The server is unreachable for now: play carries on with what is shown.
+    }
+  }
+
+  /** Shows the shared picture's changed tiles and the record line. */
+  private showShared(view: Partial<SharedView>): void {
+    const { allMarks } = this.parts;
+    for (const tile of view.tiles ?? []) allMarks.setTile(tile.index, tile.pixels);
+    if (view.recordLine !== undefined) this.setRecordLine(view.recordLine);
+  }
+
+  /** Draws the record run's line in its own colour, or clears it (null). */
+  private setRecordLine(segments: MarkSegment[] | null): void {
+    const { recordMarks } = this.parts;
+    recordMarks.clear();
+    for (const segment of segments ?? []) {
+      recordMarks.draw(segment, MARKS_CONFIG.recordColour, this.lineAlpha(segment));
+    }
+  }
+
+  /** How strongly a best or record line is drawn: firmer than tyre marks, darker where it slid. */
+  private lineAlpha(segment: MarkSegment): number {
+    const m = MARKS_CONFIG;
+    const strength = segment.alpha / SURFACE_CONFIG[segment.surface].markMaxAlpha;
+    return m.bestBaseAlpha + (m.bestMaxAlpha - m.bestBaseAlpha) * Math.min(1, strength);
   }
 
   private setBest(best: BestRun | null): void {
@@ -205,12 +272,7 @@ export class Game {
     this.best = best;
     bestMarks.clear();
     for (const segment of best?.segments ?? []) {
-      const strength = segment.alpha / SURFACE_CONFIG[segment.surface].markMaxAlpha;
-      bestMarks.draw(
-        segment,
-        m.bestColour,
-        m.bestBaseAlpha + (m.bestMaxAlpha - m.bestBaseAlpha) * strength,
-      );
+      bestMarks.draw(segment, m.bestColour, this.lineAlpha(segment));
     }
   }
 

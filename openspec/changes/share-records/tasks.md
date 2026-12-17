@@ -48,13 +48,13 @@
 - [x] 4.1 Add `src/storage/player.ts` (player key) and `src/config/server.ts`; write the marks
       outbox test-first (sent when a run ends or past the size limit, failed sends kept and
       resent, the page-close send within 64 KB); verify with `npm test`
-- [ ] 4.2 Add `src/storage/serverRecords.ts` and the start-up choice between shared and browser
+- [x] 4.2 Add `src/storage/serverRecords.ts` and the start-up choice between shared and browser
       records by `api/health`; verify in the browser that `npm start` runs shared, and that with
       the server stopped the game plays with browser records as before
-- [ ] 4.3 Draw the shared picture: load tiles at start, send marks while driving, and on restart
+- [x] 4.3 Draw the shared picture: load tiles at start, send marks while driving, and on restart
       send then fetch changed tiles; verify with two browser windows (one private, so a second
       player) that each sees the other's marks after a restart, and that marks survive a reload
-- [ ] 4.4 Send finished runs, and send a best kept in the browser once; load and draw the
+- [x] 4.4 Send finished runs, and send a best kept in the browser once; load and draw the
       player's own best line and the record line in its own colour when someone else holds the
       record; verify with two windows, and record the decisions in docs/design.md
 

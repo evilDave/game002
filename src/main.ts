@@ -22,6 +22,9 @@ import { createGroundView } from './render/groundView';
 import { MarkLayer } from './render/markLayer';
 import { buildTrack } from './rules/track';
 import { BrowserRecordStore } from './storage/browserRecords';
+import { playerKey } from './storage/player';
+import { ServerClient } from './storage/serverClient';
+import { SharedRecords } from './storage/sharedRecords';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
@@ -48,12 +51,18 @@ const allMarks = new MarkLayer(scene, {
   name: 'all-marks',
   heightAboveGroundM: 0.02,
 });
+const recordMarks = new MarkLayer(scene, {
+  ...layerOptions,
+  name: 'record-marks',
+  heightAboveGroundM: 0.03,
+});
 const bestMarks = new MarkLayer(scene, {
   ...layerOptions,
   name: 'best-marks',
   heightAboveGroundM: 0.04,
 });
 
+const browserStore = new BrowserRecordStore();
 const hud = new Hud();
 const controls = new Controls(canvas);
 const game = new Game({
@@ -65,9 +74,40 @@ const game = new Game({
   camera: new FollowCamera(scene, engine),
   allMarks,
   bestMarks,
-  store: new BrowserRecordStore(),
+  recordMarks,
+  store: browserStore,
 });
-void game.loadRecords();
+void loadRecords();
+
+/**
+ * Plays with the shared records when the records server answers, and with the records kept in
+ * the browser otherwise (for example on GitHub Pages, or with no connection).
+ */
+async function loadRecords(): Promise<void> {
+  const client = await ServerClient.connect(playerKey());
+  if (!client) {
+    await game.loadRecords();
+    return;
+  }
+  try {
+    await sendBrowserBestOnce(client);
+    await game.loadShared(new SharedRecords(client, track.key));
+  } catch (error) {
+    console.warn('Shared records could not be loaded; playing with the browser’s', error);
+    await game.loadRecords();
+  }
+}
+
+/** A best kept in the browser before records were shared is sent to the server, once. */
+async function sendBrowserBestOnce(client: ServerClient): Promise<void> {
+  const sentKey = `game002.sentBrowserBest.${track.key}`;
+  if (localStorage.getItem(sentKey)) return;
+  const best = await browserStore.loadBest(track.key);
+  if (best) {
+    await client.submitRun(track.key, best.timeSeconds, best.segments).catch(() => undefined);
+  }
+  localStorage.setItem(sentKey, '1');
+}
 
 let audio: AudioContext | null = null;
 hud.startScreen.addEventListener('click', () => {
