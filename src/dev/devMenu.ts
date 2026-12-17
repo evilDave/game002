@@ -7,7 +7,10 @@ const SECRET = 'dev';
 const TITLE_TAPS = 5;
 
 export interface DevActions {
-  /** Forget this track's tyre marks and best run. */
+  /**
+   * Forget this track's tyre marks and times: the shared ones on a local records server, or those
+   * kept in the browser without one. Rejects if the server refuses (the deployed one always does).
+   */
   clearRecords(): Promise<void>;
   /** The menu opened or closed. */
   onOpenChange(open: boolean): void;
@@ -58,14 +61,22 @@ export function createDevMenu(title: HTMLElement, actions: DevActions): void {
   panel.innerHTML = `
     <div class="dev-header"><b>Dev</b><button data-id="close">Close</button></div>
     <div class="dev-actions">
-      <button data-id="clear">Clear tyre marks and best time</button>
+      <button data-id="clear">Clear tyre marks and times</button>
       <button data-id="reset">Reset everything</button>
     </div>
     <div data-id="tunables"></div>`;
   panel.addEventListener('keydown', (event) => event.stopPropagation());
   panel.querySelector('[data-id="close"]')!.addEventListener('click', () => setOpen(false));
-  panel.querySelector('[data-id="clear"]')!.addEventListener('click', async () => {
-    await actions.clearRecords();
+  const clear = panel.querySelector<HTMLButtonElement>('[data-id="clear"]')!;
+  clear.addEventListener('click', async () => {
+    const label = clear.textContent;
+    try {
+      await actions.clearRecords();
+      clear.textContent = 'Cleared';
+    } catch {
+      clear.textContent = 'This server keeps its records';
+    }
+    setTimeout(() => (clear.textContent = label), 2000);
   });
   panel.querySelector('[data-id="reset"]')!.addEventListener('click', () => {
     forgetDevSettings();

@@ -56,6 +56,145 @@ body {
   color: #ffb21e;
 }
 
+.hud-row.record b {
+  color: #5ac8ff;
+}
+
+.hud-record-holder {
+  margin-top: -2px;
+  font-size: 13px;
+  text-align: right;
+  opacity: 0.85;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+.board {
+  margin: 10px auto 0;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.board td {
+  padding: 1px 8px;
+  text-align: left;
+}
+
+.board td:first-child,
+.board td:last-child {
+  text-align: right;
+}
+
+.board td:nth-child(2) {
+  max-width: 11em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board tr.you {
+  color: #ffb21e;
+  font-weight: 700;
+}
+
+.board tr.gap td {
+  text-align: center;
+  opacity: 0.6;
+}
+
+.board-empty {
+  margin: 10px 0 0;
+  font-size: 15px;
+  opacity: 0.8;
+}
+
+.name-button {
+  margin-top: 12px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 15px;
+  color: #fff;
+  background: rgba(20, 24, 20, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.name-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color: #fff;
+}
+
+.name-dialog form {
+  width: min(340px, 88vw);
+  padding: 18px 20px;
+  background: rgba(16, 20, 16, 0.95);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.name-dialog input {
+  /* 16px or more, so phones do not zoom in when it gets the focus. */
+  font:
+    18px system-ui,
+    sans-serif;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #777;
+  background: #222;
+  color: #fff;
+}
+
+.name-error {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 14px;
+  color: #ff8a7a;
+}
+
+.name-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.name-buttons button {
+  font:
+    16px system-ui,
+    sans-serif;
+  padding: 7px 16px;
+  border-radius: 6px;
+  border: 1px solid #777;
+  background: #2a2d2a;
+  color: #fff;
+  cursor: pointer;
+}
+
+.name-buttons button[type='submit'] {
+  background: #ffb21e;
+  border-color: #ffb21e;
+  color: #111;
+  font-weight: 700;
+}
+
 .hud-countdown {
   position: absolute;
   top: 28%;
@@ -151,12 +290,15 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   background: rgba(8, 12, 8, 0.6);
   pointer-events: auto;
   cursor: pointer;
   text-align: center;
-  padding: 0 16px;
+  padding: 16px;
+  box-sizing: border-box;
+  /* With the leaderboard it may not fit a phone held sideways: scroll, keeping the top in view. */
+  justify-content: safe center;
+  overflow-y: auto;
 }
 
 .start-screen.hidden {

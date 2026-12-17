@@ -7,6 +7,7 @@ import { SURFACE_CONFIG } from './config/surfaces';
 import { TEXTS } from './config/texts';
 import { edgeArrow } from './hud/edgeArrow';
 import type { Hud } from './hud/hud';
+import { openNameDialog } from './hud/nameDialog';
 import type { Controls } from './input/controls';
 import type { CarView } from './render/carView';
 import type { FollowCamera } from './render/followCamera';
@@ -24,6 +25,9 @@ import {
 import type { Track } from './rules/track';
 import type { BestRun, RecordStore } from './storage/records';
 import type { SharedRecords, SharedView } from './storage/sharedRecords';
+
+/** Set once the player has been asked for their name after a first finish. */
+const NAME_ASKED_KEY = 'game002.nameAsked';
 
 export interface GameParts {
   track: Track;
@@ -56,6 +60,7 @@ export class Game {
   private started = false;
   /** The records server's records for this track, or null when playing without the server. */
   private shared: SharedRecords | null = null;
+  private namingOpen = false;
 
   constructor(private readonly parts: GameParts) {
     this.run = startRun(parts.track, this.settings());
@@ -88,6 +93,8 @@ export class Game {
   async loadShared(shared: SharedRecords): Promise<void> {
     const view = await shared.load();
     this.shared = shared;
+    this.parts.hud.showShared(true);
+    this.parts.hud.showPlayerName(shared.player?.name ?? '');
     this.showShared(view);
     this.setBest(view.best);
     this.parts.hud.showBest(view.best?.timeSeconds ?? null);
@@ -101,7 +108,9 @@ export class Game {
   }
 
   restart(): void {
-    const { track, camera, gatesView, hud } = this.parts;
+    const { track, camera, gatesView, hud, controls } = this.parts;
+    // The pointer is freed at the finish (see `finish`); take it back for mouse steering.
+    if (this.started && controls.active) controls.lockPointer();
     if (this.shared) void this.refreshShared();
     else this.scheduleSave(0);
     this.run = startRun(track, this.settings());
@@ -124,6 +133,7 @@ export class Game {
     recordMarks.clear();
     this.best = null;
     hud.showBest(null);
+    if (this.shared) this.showShared(await this.shared.refreshBoard());
     if (this.started) this.restart();
   }
 
@@ -220,7 +230,50 @@ export class Game {
       if (!this.shared) void store.saveBest(track.key, best);
     }
     hud.showFinish(time, newBest);
-    if (this.shared) void this.sendFinish(this.shared, time, newBest);
+    if (this.shared) {
+      // Free the mouse pointer, so the name button on the finish message can be clicked.
+      document.exitPointerLock?.();
+      void this.sendFinish(this.shared, time, newBest);
+      this.askNameAfterFirstFinish(this.shared);
+    }
+  }
+
+  /** After a player's first finish, asks for their name once, unless they have chosen one. */
+  private askNameAfterFirstFinish(shared: SharedRecords): void {
+    if (!shared.player || shared.player.chosenName || localStorage.getItem(NAME_ASKED_KEY)) return;
+    localStorage.setItem(NAME_ASKED_KEY, '1');
+    this.editName(true);
+  }
+
+  /** Opens the name dialog. With `firstTime`, its way out is "Skip" rather than "Cancel". */
+  editName(firstTime = false): void {
+    const shared = this.shared;
+    if (!shared || this.namingOpen) return;
+    const { controls, hud } = this.parts;
+    this.namingOpen = true;
+    const wasActive = controls.active;
+    controls.active = false;
+    document.exitPointerLock?.();
+    openNameDialog({
+      name: shared.player?.name ?? '',
+      firstTime,
+      save: async (name) => {
+        try {
+          const player = await shared.client.rename(name);
+          if (!player) return TEXTS.nameRefused;
+          shared.player = player;
+          hud.showPlayerName(player.name);
+          void shared.refreshBoard().then((view) => this.showShared(view));
+          return null;
+        } catch {
+          return TEXTS.nameFailed;
+        }
+      },
+      onClose: () => {
+        this.namingOpen = false;
+        controls.active = wasActive;
+      },
+    });
   }
 
   /** Sends a finished run's marks, and the run itself if it is a new best, then shows the board. */
@@ -243,10 +296,11 @@ export class Game {
     }
   }
 
-  /** Shows the shared picture's changed tiles and the record line. */
+  /** Shows the shared picture's changed tiles, the board and the record line. */
   private showShared(view: Partial<SharedView>): void {
-    const { allMarks } = this.parts;
+    const { allMarks, hud } = this.parts;
     for (const tile of view.tiles ?? []) allMarks.setTile(tile.index, tile.pixels);
+    if (view.board) hud.showBoard(view.board);
     if (view.recordLine !== undefined) this.setRecordLine(view.recordLine);
   }
 

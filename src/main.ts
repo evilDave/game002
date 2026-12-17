@@ -77,6 +77,7 @@ const game = new Game({
   recordMarks,
   store: browserStore,
 });
+hud.onEditName = () => game.editName();
 void loadRecords();
 
 /**

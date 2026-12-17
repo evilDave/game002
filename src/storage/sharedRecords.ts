@@ -70,6 +70,8 @@ export class SharedRecords {
   /** Clears the track's records (the local development server only). */
   async clear(): Promise<void> {
     await this.client.clear(this.track);
+    // Marks laid before the clear are dropped with the rest.
+    this.outbox.takeUnsent();
     this.version = 0;
     this.recordShown = null;
     this.recordLine = null;

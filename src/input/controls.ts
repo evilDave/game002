@@ -21,7 +21,8 @@ export class Controls {
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.touch.onRestart = () => this.onRestart();
     window.addEventListener('keydown', (event) => {
-      if (event.repeat) return;
+      // Typing a name (or a dev setting) must not drive.
+      if (event.repeat || isTyping(event.target)) return;
       if (this.is('restart', event.code)) this.onRestart();
       if (Object.values(CONTROLS_CONFIG.keys).flat().includes(event.code)) event.preventDefault();
       this.held.add(event.code);
@@ -90,4 +91,9 @@ export class Controls {
   private isHeld(action: Action): boolean {
     return CONTROLS_CONFIG.keys[action].some((code) => this.held.has(code));
   }
+}
+
+/** Whether a key went to a text box rather than the game. */
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 }

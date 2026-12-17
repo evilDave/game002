@@ -60,14 +60,14 @@
 
 ## 5. Names and leaderboard on screen
 
-- [ ] 5.1 Show the record and its holder in the timing panel, and the top 10 with the player's
+- [x] 5.1 Show the record and its holder in the timing panel, and the top 10 with the player's
       own place on the start and finish screens, refreshed after each finish; verify in the
       browser on a desktop-sized and a phone-sized window
-- [ ] 5.2 Ask for a name after the first finish (suggested name filled in, skippable), and add a
+- [x] 5.2 Ask for a name after the first finish (suggested name filled in, skippable), and add a
       name button to the start and finish screens; keys typed into the name do not drive; verify
       by renaming in one window and seeing the new name in the other after a restart, on desktop
       and with simulated touch, and record the decisions in docs/design.md
-- [ ] 5.3 Add "Clear shared records" to the dev menu, which only works on the local server;
+- [x] 5.3 Add "Clear shared records" to the dev menu, which only works on the local server;
       verify it clears the local server's picture and board
 
 ## 6. Deployment
