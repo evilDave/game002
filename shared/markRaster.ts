@@ -80,26 +80,33 @@ export class MarkTiles {
    * Draws one piece of mark: a band a tyre wide with square ends, its edges softened by how much
    * of each pixel it covers, laid over what is already there. Returns the areas it changed.
    */
-  draw(line: MarkLine, colour: Colour, alpha: number): ChangedArea[] {
-    const { pixelsPerMetre: ppm, heightM, tyreWidthM, tileSizePx: size } = this.options;
-    const ax = line.x1 * ppm;
-    const ay = (heightM - line.y1) * ppm;
-    const bx = line.x2 * ppm;
-    const by = (heightM - line.y2) * ppm;
-    const length = Math.hypot(bx - ax, by - ay);
-    if (length === 0 || alpha <= 0) return [];
-    // Unit vector along the piece.
-    const ux = (bx - ax) / length;
-    const uy = (by - ay) / length;
-    const half = (tyreWidthM * ppm) / 2;
-    const reach = half + 1;
+  /** The tiles a mark may touch, by index, so they can be loaded before drawing. */
+  tilesNear(line: MarkLine): number[] {
+    const span = this.span(line);
+    if (!span) return [];
+    const size = this.options.tileSizePx;
+    const indices: number[] = [];
+    for (
+      let row = Math.floor(span.top / size);
+      row <= Math.floor((span.bottom - 1) / size);
+      row++
+    ) {
+      for (
+        let column = Math.floor(span.left / size);
+        column <= Math.floor((span.right - 1) / size);
+        column++
+      ) {
+        indices.push(row * this.columns + column);
+      }
+    }
+    return indices;
+  }
 
-    // Pixels that may be touched, clipped to the map.
-    const left = Math.max(0, Math.floor(Math.min(ax, bx) - reach));
-    const right = Math.min(this.mapWidthPx, Math.ceil(Math.max(ax, bx) + reach));
-    const top = Math.max(0, Math.floor(Math.min(ay, by) - reach));
-    const bottom = Math.min(this.mapHeightPx, Math.ceil(Math.max(ay, by) + reach));
-    if (left >= right || top >= bottom) return [];
+  draw(line: MarkLine, colour: Colour, alpha: number): ChangedArea[] {
+    const span = this.span(line);
+    if (!span || alpha <= 0) return [];
+    const { ax, ay, ux, uy, length, half, left, right, top, bottom } = span;
+    const size = this.options.tileSizePx;
 
     const changed: ChangedArea[] = [];
     for (let row = Math.floor(top / size); row <= Math.floor((bottom - 1) / size); row++) {
@@ -154,6 +161,27 @@ export class MarkTiles {
       }
     }
     return changed;
+  }
+  /** Where a mark lies in pixels, and the pixels it may touch, clipped to the map. */
+  private span(line: MarkLine) {
+    const { pixelsPerMetre: ppm, heightM, tyreWidthM } = this.options;
+    const ax = line.x1 * ppm;
+    const ay = (heightM - line.y1) * ppm;
+    const bx = line.x2 * ppm;
+    const by = (heightM - line.y2) * ppm;
+    const length = Math.hypot(bx - ax, by - ay);
+    if (length === 0) return undefined;
+    const half = (tyreWidthM * ppm) / 2;
+    const reach = half + 1;
+    const left = Math.max(0, Math.floor(Math.min(ax, bx) - reach));
+    const right = Math.min(this.mapWidthPx, Math.ceil(Math.max(ax, bx) + reach));
+    const top = Math.max(0, Math.floor(Math.min(ay, by) - reach));
+    const bottom = Math.min(this.mapHeightPx, Math.ceil(Math.max(ay, by) + reach));
+    if (left >= right || top >= bottom) return undefined;
+    // The unit vector along the piece.
+    const ux = (bx - ax) / length;
+    const uy = (by - ay) / length;
+    return { ax, ay, ux, uy, length, half, left, right, top, bottom };
   }
 }
 

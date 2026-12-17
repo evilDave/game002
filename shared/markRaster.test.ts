@@ -145,4 +145,11 @@ describe('MarkTiles', () => {
     tiles.clear();
     expect(tiles.pixels(2)).toBeUndefined();
   });
+
+  it('names the tiles a mark may touch before drawing it', () => {
+    const tiles = new MarkTiles(options);
+    expect(tiles.tilesNear({ x1: 5, y1: 5, x2: 8, y2: 5 })).toEqual([0, 1]);
+    expect(tiles.tilesNear({ x1: 2, y1: 9, x2: 2, y2: 1 })).toEqual([0, 4]);
+    expect(tiles.tilesNear({ x1: -5, y1: 5, x2: -1, y2: 5 })).toEqual([]);
+  });
 });

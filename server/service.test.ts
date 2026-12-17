@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { packSegments } from '../shared/segmentCodec';
+import { gunzip } from '../shared/gzip';
+import { MarkTiles } from '../shared/markRaster';
+import { packSegments, unpackSegments } from '../shared/segmentCodec';
+import { unpackTileBundle } from '../shared/tileBundle';
+import { SURFACE_CONFIG } from '../src/config/surfaces';
 import type { MarkSegment } from '../src/rules/marks';
 import { HttpError, RecordsService } from './service';
 import { MemoryStorage } from './storage';
@@ -175,5 +179,95 @@ describe('clearing', () => {
     local.clear(TRACK);
     expect(local.board(TRACK, 'alice').top).toEqual([]);
     expect(local.player('alice').name).toBe('Alice');
+  });
+});
+
+/** A wheel's trail of pieces heading east from (x, y). */
+function trail(x: number, y: number, count = 10): MarkSegment[] {
+  return Array.from({ length: count }, (_, i) => ({
+    x1: x + i * 0.35,
+    y1: y,
+    x2: x + (i + 1) * 0.35,
+    y2: y,
+    alpha: 0.4,
+    surface: 'grass' as const,
+  }));
+}
+
+/** The tiles the server has changed since a version, unzipped, by index. */
+async function tilesSince(since: number) {
+  const bundle = unpackTileBundle(await service.tilesSince(TRACK, since));
+  const tiles = new Map<number, Uint8Array>();
+  for (const tile of bundle.tiles) tiles.set(tile.index, await gunzip(new Uint8Array(tile.data)));
+  return { version: bundle.version, tiles };
+}
+
+describe('shared tyre marks', () => {
+  // The test track is 1000 × 500 pixels in 64-pixel tiles: 16 columns, 8 rows.
+
+  it('draws marks into the tiles exactly as the game draws them', async () => {
+    const packed = packSegments(trail(2, 45));
+    expect(await service.addMarks(TRACK, packed)).toEqual({ version: 1 });
+    const { version, tiles } = await tilesSince(0);
+    expect(version).toBe(1);
+    expect([...tiles.keys()]).toEqual([0]);
+
+    const game = new MarkTiles(track.tiles);
+    for (const s of unpackSegments(packed)) {
+      game.draw(s, SURFACE_CONFIG[s.surface].markColour, s.alpha);
+    }
+    expect(tiles.get(0)).toEqual(new Uint8Array(game.pixels(0)!.buffer));
+  });
+
+  it('lays new marks over the ones already there', async () => {
+    await service.addMarks(TRACK, packSegments(trail(2, 45)));
+    const once = (await tilesSince(0)).tiles.get(0)!;
+    await service.addMarks(TRACK, packSegments(trail(2, 45)));
+    const twice = (await tilesSince(0)).tiles.get(0)!;
+    // Pixel under the trail, at x = 4 m, y = 45 m: column 40, row 50 (just below the line).
+    const alpha = (pixels: Uint8Array) => pixels[(50 * 64 + 40) * 4 + 3];
+    expect(alpha(once)).toBeGreaterThan(0);
+    expect(alpha(twice)).toBeGreaterThan(alpha(once));
+  });
+
+  it('gives only the tiles changed since a version', async () => {
+    await service.addMarks(TRACK, packSegments(trail(2, 45)));
+    await service.addMarks(TRACK, packSegments(trail(66, 10)));
+    const all = await tilesSince(0);
+    expect(all.version).toBe(2);
+    expect([...all.tiles.keys()].sort((a, b) => a - b)).toEqual([0, 6 * 16 + 10]);
+    const later = await tilesSince(1);
+    expect([...later.tiles.keys()]).toEqual([6 * 16 + 10]);
+    expect((await tilesSince(2)).tiles.size).toBe(0);
+  });
+
+  it('keeps the version when nothing was drawn', async () => {
+    expect(await service.addMarks(TRACK, packSegments([]))).toEqual({ version: 0 });
+  });
+
+  it('keeps a single version count however many tiles change together', async () => {
+    const across = trail(5, 45, 40); // 5 m to 19 m: crosses from tile 0 into tiles 1 and 2.
+    expect(await service.addMarks(TRACK, packSegments(across))).toEqual({ version: 1 });
+    expect((await tilesSince(0)).tiles.size).toBe(3);
+  });
+
+  it('refuses marks that are too big, broken or off the map', async () => {
+    const huge = new Uint8Array(64 * 1024 + 1);
+    expect(await refusal(() => service.addMarks(TRACK, huge))).toBe(413);
+    expect(await refusal(() => service.addMarks(TRACK, new Uint8Array([1, 2, 3])))).toBe(400);
+    expect(await refusal(() => service.addMarks(TRACK, packSegments(trail(500, 10))))).toBe(400);
+    expect(await refusal(() => service.addMarks('nope', packSegments(trail(2, 45))))).toBe(404);
+  });
+
+  it('forgets the tiles when cleared', async () => {
+    const local = new RecordsService(storage, new Map([[TRACK, track]]), {
+      now: () => clock++,
+      random: () => 0.5,
+      allowClear: true,
+    });
+    await local.addMarks(TRACK, packSegments(trail(2, 45)));
+    local.clear(TRACK);
+    const bundle = unpackTileBundle(await local.tilesSince(TRACK, 0));
+    expect(bundle).toEqual({ version: 0, tiles: [] });
   });
 });

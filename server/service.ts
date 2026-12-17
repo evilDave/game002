@@ -1,13 +1,18 @@
+import { gunzip, gzip } from '../shared/gzip';
+import { MarkTiles } from '../shared/markRaster';
 import { cleanName, suggestName } from '../shared/names';
 import {
   LIMITS,
   type BoardAnswer,
   type BoardEntry,
   type LineOwner,
+  type MarksAnswer,
   type PlayerAnswer,
   type RunAnswer,
 } from '../shared/protocol';
 import { unpackSegments } from '../shared/segmentCodec';
+import { packTileBundle } from '../shared/tileBundle';
+import { SURFACE_CONFIG } from '../src/config/surfaces';
 import type { MarkSegment } from '../src/rules/marks';
 import type { BoardRow, PlayerRow, RecordsStorage } from './storage';
 import { checkRunTime, checkSegmentsOnMap, type TrackInfo } from './tracks';
@@ -100,6 +105,51 @@ export class RecordsService {
     this.track(track);
     const owner = whose === 'mine' ? keyHash : this.storage.board(track, 1)[0]?.keyHash;
     return owner === undefined ? undefined : this.storage.line(track, owner);
+  }
+
+  /**
+   * Adds marks to the track's shared picture: loads the tiles they may touch, draws them with the
+   * game's own drawing code, and keeps the changed tiles under one new version of the track.
+   */
+  async addMarks(track: string, packed: Uint8Array<ArrayBuffer>): Promise<MarksAnswer> {
+    const info = this.track(track);
+    if (packed.byteLength > LIMITS.maxMarksBytes)
+      throw new HttpError(413, 'Too many marks at once');
+    const segments = this.unpackOnMap(packed, info);
+    const tiles = new MarkTiles(info.tiles);
+    const loaded = new Set<number>();
+    for (const segment of segments) {
+      for (const index of tiles.tilesNear(segment)) {
+        if (loaded.has(index)) continue;
+        loaded.add(index);
+        const kept = this.storage.tile(track, index);
+        if (kept) tiles.setPixels(index, new Uint8ClampedArray((await gunzip(kept.pixels)).buffer));
+      }
+    }
+    const changed = new Set<number>();
+    for (const segment of segments) {
+      const colour = SURFACE_CONFIG[segment.surface].markColour;
+      for (const area of tiles.draw(segment, colour, segment.alpha)) changed.add(area.index);
+    }
+    let version = this.storage.trackVersion(track);
+    if (changed.size === 0) return { version };
+    version += 1;
+    for (const index of changed) {
+      const pixels = new Uint8Array(tiles.pixels(index)!.buffer);
+      this.storage.saveTile(track, { index, version, pixels: await gzip(pixels) });
+    }
+    this.storage.saveTrackVersion(track, version);
+    return { version };
+  }
+
+  /** The track's tiles changed after a version, gzipped, in one bundle with the latest version. */
+  async tilesSince(track: string, since: number): Promise<Uint8Array<ArrayBuffer>> {
+    this.track(track);
+    const tiles = this.storage.tilesSince(track, since);
+    return packTileBundle(
+      this.storage.trackVersion(track),
+      tiles.map((tile) => ({ index: tile.index, data: tile.pixels })),
+    );
   }
 
   clear(track: string): void {
