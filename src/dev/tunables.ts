@@ -1,0 +1,128 @@
+import { CAMERA_CONFIG } from '../config/camera';
+import { CAR_CONFIG } from '../config/car';
+import { CONTROLS_CONFIG } from '../config/controls';
+import { SURFACE_CONFIG } from '../config/surfaces';
+
+/** A value the dev menu can change. */
+export interface Tunable {
+  id: string;
+  section: string;
+  label: string;
+  units: string;
+  min: number;
+  max: number;
+  step: number;
+  target: Record<string, unknown>;
+  key: string;
+}
+
+const t = (
+  section: string,
+  target: Record<string, unknown>,
+  key: string,
+  label: string,
+  units: string,
+  min: number,
+  max: number,
+  step: number,
+): Tunable => ({ id: `${section}.${label}`, section, label, units, min, max, step, target, key });
+
+export const TUNABLES: Tunable[] = [
+  t(
+    'Controls',
+    CONTROLS_CONFIG,
+    'mouseSteerPerPx',
+    'Mouse steering',
+    'lock per px',
+    0.0005,
+    0.01,
+    0.0001,
+  ),
+  t(
+    'Controls',
+    CONTROLS_CONFIG,
+    'keySteerRatePerS',
+    'Arrow-key steer speed',
+    'lock per s',
+    0.5,
+    10,
+    0.1,
+  ),
+  t(
+    'Controls',
+    CONTROLS_CONFIG,
+    'keyReturnRatePerS',
+    'Arrow-key return speed',
+    'lock per s',
+    0.5,
+    15,
+    0.1,
+  ),
+  t('Car', CAR_CONFIG, 'maxSteerAngleRad', 'Steering lock', 'rad', 0.2, 1, 0.01),
+  t('Car', CAR_CONFIG, 'steerHalvingSpeedMps', 'Steering halves at', 'm/s', 5, 80, 1),
+  t('Car', CAR_CONFIG, 'steerRateRadPerS', 'Steering rate', 'rad/s', 1, 20, 0.5),
+  t('Car', CAR_CONFIG, 'enginePowerW', 'Engine power', 'W', 50000, 400000, 5000),
+  t('Car', CAR_CONFIG, 'maxDriveForceN', 'Max drive force', 'N', 2000, 20000, 250),
+  t('Car', CAR_CONFIG, 'frontDriveShare', 'Front drive share', '0–1', 0, 1, 0.05),
+  t('Car', CAR_CONFIG, 'brakeForceN', 'Brake force', 'N', 3000, 30000, 500),
+  t('Car', CAR_CONFIG, 'handbrakeRearGripFactor', 'Handbrake rear grip', 'share', 0.1, 1, 0.05),
+  t(
+    'Car',
+    CAR_CONFIG,
+    'frontCorneringStiffnessNPerRad',
+    'Front cornering stiffness',
+    'N/rad',
+    20000,
+    200000,
+    5000,
+  ),
+  t(
+    'Car',
+    CAR_CONFIG,
+    'rearCorneringStiffnessNPerRad',
+    'Rear cornering stiffness',
+    'N/rad',
+    20000,
+    200000,
+    5000,
+  ),
+  t('Car', CAR_CONFIG, 'yawInertiaKgM2', 'Yaw inertia', 'kg m²', 500, 4000, 50),
+  t(
+    'Surfaces',
+    SURFACE_CONFIG.tarmac as unknown as Record<string, unknown>,
+    'grip',
+    'Tarmac grip',
+    'μ',
+    0.2,
+    2,
+    0.05,
+  ),
+  t(
+    'Surfaces',
+    SURFACE_CONFIG.gravel as unknown as Record<string, unknown>,
+    'grip',
+    'Gravel grip',
+    'μ',
+    0.2,
+    2,
+    0.05,
+  ),
+  t(
+    'Surfaces',
+    SURFACE_CONFIG.grass as unknown as Record<string, unknown>,
+    'grip',
+    'Grass grip',
+    'μ',
+    0.1,
+    2,
+    0.05,
+  ),
+  t('Camera', CAMERA_CONFIG, 'viewShortSideM', 'View size', 'm', 20, 150, 1),
+  t('Camera', CAMERA_CONFIG, 'zoomOutPerMps', 'Zoom out with speed', 'm per m/s', 0, 2, 0.05),
+  t('Camera', CAMERA_CONFIG, 'maxViewShortSideM', 'Max view size', 'm', 20, 200, 1),
+  t('Camera', CAMERA_CONFIG, 'lookAheadShare', 'Look ahead', 'share', 0, 0.9, 0.05),
+  t('Camera', CAMERA_CONFIG, 'turnSmoothingSeconds', 'Turn smoothing', 's', 0.01, 1, 0.01),
+];
+
+/** Each tunable's standard value, read before any saved changes are applied. */
+export const STANDARD_VALUES = new Map(TUNABLES.map((x) => [x.id, x.target[x.key] as number]));

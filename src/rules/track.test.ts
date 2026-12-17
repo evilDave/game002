@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { parseTrack } from '../level/parseTrack';
+import { buildTrack } from './track';
+import type { TrackConfig } from '../config/track';
+
+const config: TrackConfig = {
+  cellSizeM: 10,
+  roadWidthM: 6,
+  shoulderWidthM: 2,
+  gateMarginM: 1,
+  centrelineSpacingM: 1,
+};
+
+// A straight road west to east along row 1, through gravel ground on the right.
+const text = `
+.........
+.a..B::::
+.....::C:
+.........
+`;
+
+describe('buildTrack', () => {
+  const track = buildTrack(parseTrack(text), config);
+
+  it('sizes the world from the grid', () => {
+    expect(track.widthM).toBe(90);
+    expect(track.heightM).toBe(40);
+  });
+
+  it('places the start on the first point, facing along the road', () => {
+    expect(track.start.x).toBeCloseTo(15);
+    expect(track.start.y).toBeCloseTo(25);
+    expect(Math.abs(track.start.heading)).toBeLessThan(0.3);
+  });
+
+  it('makes a gate for every uppercase point, the last being the finish', () => {
+    expect(track.gates).toHaveLength(2);
+    expect(track.gates[1].isFinish).toBe(true);
+    expect(track.gates[0].isFinish).toBe(false);
+  });
+
+  it('puts gate posts either side of the road, clear of it', () => {
+    const gate = track.gates[0];
+    const width = Math.hypot(gate.b.x - gate.a.x, gate.b.y - gate.a.y);
+    expect(width).toBeCloseTo(config.roadWidthM + 2 * config.gateMarginM);
+    expect((gate.a.x + gate.b.x) / 2).toBeCloseTo(45);
+  });
+
+  it('reads tarmac on the road, gravel on its shoulder and grass beyond', () => {
+    expect(track.surfaceAt(30, 25)).toBe('tarmac');
+    expect(track.surfaceAt(30, 25 + 3 + 1)).toBe('gravel');
+    expect(track.surfaceAt(30, 5)).toBe('grass');
+  });
+
+  it('reads gravel on open gravel ground, and a gravel road where the road crosses it', () => {
+    expect(track.surfaceAt(85, 5 + 10)).toBe('gravel');
+    expect(track.surfaceAt(65, 25)).toBe('gravel');
+  });
+
+  it('rounds the corners of gravel patches', () => {
+    // A 3 × 3 gravel block whose north-west corner is at x = 10, y = 40 (cells are 10 m).
+    const block = buildTrack(parseTrack('a......\n.:::...\n.:::...\n.:::...\n.....B.'), config);
+    expect(block.gravelAmount(11, 39)).toBeLessThan(0.5);
+    expect(block.gravelAmount(11, 25)).toBeGreaterThan(0.5);
+  });
+
+  it('measures the distance to the road centre line', () => {
+    const straight = buildTrack(parseTrack('.a...B.'), config);
+    expect(straight.roadDistance(30, 5)).toBeCloseTo(0);
+    expect(straight.roadDistance(30, 8)).toBeCloseTo(3);
+    expect(straight.roadDistance(30, 9.9)).toBeCloseTo(4.9);
+  });
+
+  it('gives a key that changes when the track text changes', () => {
+    const other = buildTrack(parseTrack(text.replace('a..', 'a.:')), config);
+    expect(other.key).not.toBe(track.key);
+    expect(buildTrack(parseTrack(text), config).key).toBe(track.key);
+  });
+});

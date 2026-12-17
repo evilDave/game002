@@ -1,0 +1,144 @@
+import type { CarConfig } from '../config/car';
+import type { Surface, SurfaceSettings } from '../config/surfaces';
+import {
+  carAtRest,
+  NO_INPUT,
+  stepCar,
+  wheelsAtRest,
+  type CarInput,
+  type CarState,
+  type WheelState,
+} from './car';
+import { segmentCrossing } from './geometry';
+import type { Track } from './track';
+
+export type RunPhase = 'countdown' | 'running' | 'finished';
+
+/** One timed attempt at the track. */
+export interface RunState {
+  phase: RunPhase;
+  /** Seconds of countdown still to go. */
+  countdownRemaining: number;
+  /** Seconds since the start signal. */
+  elapsed: number;
+  /** Index of the gate to pass next; equals the number of gates once finished. */
+  nextGate: number;
+  /** The run's time, seconds, once finished. */
+  finishTime: number | null;
+  car: CarState;
+}
+
+export interface RunSettings {
+  car: CarConfig;
+  surfaces: Record<Surface, SurfaceSettings>;
+  countdownSeconds: number;
+}
+
+export interface RunStep {
+  run: RunState;
+  wheels: WheelState[];
+  /** Index of a gate passed during this step, if one was. */
+  clearedGate: number | null;
+}
+
+export function startRun(track: Track, settings: RunSettings): RunState {
+  return {
+    phase: 'countdown',
+    countdownRemaining: settings.countdownSeconds,
+    elapsed: 0,
+    nextGate: 0,
+    finishTime: null,
+    car: carAtRest(track.start.x, track.start.y, track.start.heading),
+  };
+}
+
+/** The number to show during the countdown (3, 2, 1), or 0 once it is over. */
+export function countdownNumber(run: RunState): number {
+  return run.phase === 'countdown' ? Math.ceil(run.countdownRemaining) : 0;
+}
+
+/** Whether a finished time beats the best so far. */
+export function isNewBest(time: number, best: number | null): boolean {
+  return best === null || time < best;
+}
+
+export function stepRun(
+  run: RunState,
+  input: CarInput,
+  track: Track,
+  settings: RunSettings,
+  dt: number,
+): RunStep {
+  let phase = run.phase;
+  let countdownRemaining = run.countdownRemaining;
+  let elapsed = run.elapsed;
+  // Seconds of this step that come after the start signal.
+  let movingTime = dt;
+
+  if (phase === 'countdown') {
+    countdownRemaining -= dt;
+    if (countdownRemaining > 0) movingTime = 0;
+    else {
+      phase = 'running';
+      movingTime = -countdownRemaining;
+      countdownRemaining = 0;
+    }
+  }
+
+  // The car is held during the countdown and stops itself once finished.
+  const carInput: CarInput =
+    run.phase === 'countdown' || phase === 'countdown'
+      ? NO_INPUT
+      : phase === 'finished'
+        ? { ...NO_INPUT, handbrake: true, brake: false }
+        : input;
+  const world = { surfaceAt: track.surfaceAt, surfaces: settings.surfaces };
+  const stepped =
+    movingTime > 0
+      ? stepCar(run.car, carInput, world, settings.car, movingTime)
+      : { car: run.car, wheels: wheelsAtRest(run.car, world, settings.car) };
+  const car = keepInside(stepped.car, track);
+
+  let nextGate = run.nextGate;
+  let finishTime = run.finishTime;
+  let clearedGate: number | null = null;
+  if (phase === 'running') {
+    const gate = track.gates[nextGate];
+    const crossing = gate ? segmentCrossing(run.car, car, gate.a, gate.b) : null;
+    if (crossing !== null) {
+      clearedGate = nextGate;
+      nextGate++;
+      if (gate.isFinish) {
+        phase = 'finished';
+        finishTime = elapsed + movingTime * crossing;
+      }
+    }
+    elapsed += movingTime;
+  }
+
+  return {
+    run: { phase, countdownRemaining, elapsed, nextGate, finishTime, car },
+    wheels: stepped.wheels,
+    clearedGate,
+  };
+}
+
+/** The map's edge is a wall: the car stops against it. */
+function keepInside(car: CarState, track: Track): CarState {
+  const x = Math.max(0, Math.min(track.widthM, car.x));
+  const y = Math.max(0, Math.min(track.heightM, car.y));
+  if (x === car.x && y === car.y) return car;
+  const cos = Math.cos(car.heading);
+  const sin = Math.sin(car.heading);
+  let worldVx = car.forwardSpeed * cos - car.sideSpeed * sin;
+  let worldVy = car.forwardSpeed * sin + car.sideSpeed * cos;
+  if (x !== car.x) worldVx = 0;
+  if (y !== car.y) worldVy = 0;
+  return {
+    ...car,
+    x,
+    y,
+    forwardSpeed: worldVx * cos + worldVy * sin,
+    sideSpeed: -worldVx * sin + worldVy * cos,
+  };
+}
