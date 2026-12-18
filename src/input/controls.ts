@@ -1,5 +1,6 @@
 import { CONTROLS_CONFIG } from '../config/controls';
 import type { CarInput } from '../rules/car';
+import type { PageZoomGuard } from './pageZoom';
 import { Steering } from './steering';
 import { TouchControls } from './touchControls';
 
@@ -31,7 +32,10 @@ export class Controls {
   /** Called when the mute key is pressed. */
   onMute: () => void = () => {};
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly pageZoom: PageZoomGuard,
+  ) {
     this.touch.onRestart = () => this.onRestart();
     this.touch.onFoyer = () => this.onFoyer();
     window.addEventListener('keydown', (event) => {
@@ -85,9 +89,13 @@ export class Controls {
     this.steering.centreMouse();
   }
 
-  /** Straightens the steering for a new run, whatever the mouse, keys or a thumb did before. */
+  /**
+   * Straightens the steering for a new run, whatever the mouse, keys or a thumb did before, and
+   * sets a page the browser zoomed back to its own size.
+   */
   startRun(): void {
     this.steering.startRun();
+    this.pageZoom.undoZoom();
     this.touch.showKnob();
   }
 

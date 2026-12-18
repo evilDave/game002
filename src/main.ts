@@ -22,6 +22,7 @@ import { Hud } from './hud/hud';
 import { createMuteButton } from './hud/muteButton';
 import { Controls } from './input/controls';
 import { LookControls } from './input/lookControls';
+import { PageZoomGuard } from './input/pageZoom';
 import { parseTrack } from './level/parseTrack';
 import { CarView } from './render/carView';
 import { FollowCamera } from './render/followCamera';
@@ -34,6 +35,7 @@ import { playerKey } from './storage/player';
 import { ServerClient } from './storage/serverClient';
 import { SharedRecords } from './storage/sharedRecords';
 
+const pageZoom = new PageZoomGuard();
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
 const scene = new Scene(engine);
@@ -74,7 +76,7 @@ const recordMarks = new MarkLayer(scene, {
 
 const browserStore = new BrowserRecordStore();
 const hud = new Hud();
-const controls = new Controls(canvas);
+const controls = new Controls(canvas, pageZoom);
 
 /**
  * The page's sound, and its mute. Browsers let sound start only from a click, tap or key, so it
@@ -161,7 +163,7 @@ engine.runRenderLoop(() => {
   sound.update();
   if (readout) {
     const { car, axles } = game.handling();
-    readout.update(car, axles);
+    readout.update(car, axles, pageZoom.readout());
   }
   scene.render();
 });

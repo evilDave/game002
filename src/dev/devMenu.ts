@@ -136,7 +136,7 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
       (entry) => `<option value="${entry.id}">${entry.name}</option>`,
     ).join('')}</select></label>
     <p class="dev-note">Choosing a track reloads the game on it.</p>
-    <label class="dev-check"><input type="checkbox" data-id="readout"> Show the handling readout</label>
+    <label class="dev-check"><input type="checkbox" data-id="readout"> Show the handling and page zoom readout</label>
     <div data-id="tunables"></div>`;
   panel.addEventListener('keydown', (event) => event.stopPropagation());
   panel.querySelector('[data-id="close"]')!.addEventListener('click', () => setOpen(false));
