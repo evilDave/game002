@@ -38,13 +38,26 @@ settings in [wrangler.jsonc](wrangler.jsonc). Code used by both the game and the
 [shared/](shared/). The plan is the OpenSpec change in
 [openspec/changes/archive/2026-12-18-share-records/](openspec/changes/archive/2026-12-18-share-records/).
 
-`npm start` runs the server for you: Vite starts Cloudflare's local tool (`wrangler dev`, on port 8788) beside the game and forwards every request under `/api/` to it, so the game and the server
-share one address. Its output appears in the same terminal, and stopping `npm start` stops both.
-No Cloudflare account is needed to work locally. The local server keeps its records in
-`.wrangler/`, and `npm start` creates `.dev.vars` (ignored by git) to let the dev menu clear them.
+`npm start` runs the server for you: Vite starts Cloudflare's local tool (`wrangler dev`) beside
+the game and forwards every request under `/api/` to it, so the game and the server share one
+address. Its output appears in the same terminal, and stopping `npm start` stops both. No
+Cloudflare account is needed to work locally. The local server keeps its records in `.wrangler/`,
+and `npm start` creates `.dev.vars` (ignored by git) to let the dev menu clear them.
 
-To check the server is up, open <http://localhost:5173/api/health> (or whichever port Vite
-reports); it answers `{"ok":true,...}`.
+Each checkout of the repo (the main one and every worktree) can run `npm start` at once. Vite
+takes the first free port from 5173, the records server the first free one from 8788, and its
+devtools inspector the first free one from 9229, so each game talks to its own checkout's server.
+Under Vite's own addresses, `npm start` prints one line with the game's and the records server's,
+for example:
+
+```text
+  Game: http://localhost:5174/  Records server: http://localhost:8789/ (inspector port 9230)
+```
+
+The port picking is in [scripts/devPorts.ts](scripts/devPorts.ts).
+
+To check the server is up, open `/api/health` at the game's address (such as
+<http://localhost:5173/api/health>); it answers `{"ok":true,...}`.
 
 To check every request, run `npx tsx scripts/smokeServer.ts http://localhost:5173` (with Vite's
 port) while `npm start` runs. It plays two players against the local server and clears the first
