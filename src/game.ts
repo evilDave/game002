@@ -122,6 +122,7 @@ export class Game {
     if (this.shared) void this.refreshShared();
     else this.scheduleSave(0);
     this.run = startRun(track, this.settings());
+    controls.startRun();
     this.recorder = newMarkRecorder();
     this.runSegments = [];
     this.shownCountdown = 0;

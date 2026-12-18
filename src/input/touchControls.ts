@@ -1,6 +1,6 @@
 import { CONTROLS_CONFIG } from '../config/controls';
 import { TEXTS } from '../config/texts';
-import { clamp } from '../rules/geometry';
+import type { Steering } from './steering';
 
 /**
  * On-screen controls for touch screens. A thumb dragged sideways anywhere on the left half
@@ -9,7 +9,6 @@ import { clamp } from '../rules/geometry';
  * touched, or straight away on a device whose main pointer is a finger.
  */
 export class TouchControls {
-  steer = 0;
   accelerate = false;
   brake = false;
   handbrake = false;
@@ -17,11 +16,10 @@ export class TouchControls {
   onRestart: () => void = () => {};
 
   private steerPointer: number | null = null;
-  private steerStartX = 0;
   private readonly ring: HTMLElement;
   private readonly knob: HTMLElement;
 
-  constructor() {
+  constructor(private readonly steering: Steering) {
     const root = document.createElement('div');
     root.className = 'touch-controls touch-only';
     root.innerHTML = `
@@ -47,22 +45,24 @@ export class TouchControls {
     zone.addEventListener('pointerdown', (event) => {
       if (this.steerPointer !== null) return;
       this.steerPointer = event.pointerId;
-      this.steerStartX = event.clientX;
+      this.steering.thumbDown(event.clientX);
       capture(zone, event.pointerId);
       this.ring.style.display = 'block';
       this.ring.style.left = `${event.clientX}px`;
       this.ring.style.top = `${event.clientY}px`;
-      this.setSteer(0);
+      this.showKnob();
     });
     zone.addEventListener('pointermove', (event) => {
       if (event.pointerId !== this.steerPointer) return;
-      this.setSteer(-(event.clientX - this.steerStartX) / CONTROLS_CONFIG.touchSteerRangePx);
+      this.steering.thumbMoved(event.clientX);
+      this.showKnob();
     });
     const release = (event: PointerEvent) => {
       if (event.pointerId !== this.steerPointer) return;
       this.steerPointer = null;
       this.ring.style.display = 'none';
-      this.setSteer(0);
+      this.steering.thumbUp();
+      this.showKnob();
     };
     zone.addEventListener('pointerup', release);
     zone.addEventListener('pointercancel', release);
@@ -73,9 +73,10 @@ export class TouchControls {
     find('restart').addEventListener('click', () => this.onRestart());
   }
 
-  private setSteer(steer: number): void {
-    this.steer = clamp(steer, -1, 1);
-    this.knob.style.transform = `translateX(${-this.steer * CONTROLS_CONFIG.touchSteerRangePx}px)`;
+  /** Puts the knob where the thumb's steering is. */
+  showKnob(): void {
+    const offsetPx = -this.steering.thumb * CONTROLS_CONFIG.touchSteerRangePx;
+    this.knob.style.transform = `translateX(${offsetPx}px)`;
   }
 
   /** A button that is on while a finger is on it. */
