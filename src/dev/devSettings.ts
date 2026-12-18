@@ -13,6 +13,8 @@ const STORAGE_KEY = 'game002.dev';
 interface DevSettings {
   /** True when the Dev button is shown. */
   visible: boolean;
+  /** True when the handling readout is shown. */
+  readout: boolean;
   /** Changed tunable values, by tunable id. */
   values: Record<string, number>;
 }
@@ -20,9 +22,13 @@ interface DevSettings {
 export function loadDevSettings(): DevSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<DevSettings>;
-    return { visible: saved.visible ?? false, values: saved.values ?? {} };
+    return {
+      visible: saved.visible ?? false,
+      readout: saved.readout ?? false,
+      values: saved.values ?? {},
+    };
   } catch {
-    return { visible: false, values: {} };
+    return { visible: false, readout: false, values: {} };
   }
 }
 

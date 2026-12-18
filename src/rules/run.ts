@@ -5,6 +5,7 @@ import {
   NO_INPUT,
   stepCar,
   wheelsAtRest,
+  type AxleReading,
   type CarInput,
   type CarState,
   type WheelState,
@@ -37,6 +38,8 @@ export interface RunSettings {
 export interface RunStep {
   run: RunState;
   wheels: WheelState[];
+  /** How the front and rear tyres used their grip this step; null while the car is held. */
+  axles: { front: AxleReading; rear: AxleReading } | null;
   /** Index of a gate passed during this step, if one was. */
   clearedGate: number | null;
 }
@@ -93,10 +96,8 @@ export function stepRun(
         ? { ...NO_INPUT, handbrake: true, brake: false }
         : input;
   const world = { surfaceAt: track.surfaceAt, surfaces: settings.surfaces };
-  const stepped =
-    movingTime > 0
-      ? stepCar(run.car, carInput, world, settings.car, movingTime)
-      : { car: run.car, wheels: wheelsAtRest(run.car, world, settings.car) };
+  const moved = movingTime > 0 ? stepCar(run.car, carInput, world, settings.car, movingTime) : null;
+  const stepped = moved ?? { car: run.car, wheels: wheelsAtRest(run.car, world, settings.car) };
   const car = keepInside(stepped.car, track);
 
   let nextGate = run.nextGate;
@@ -119,6 +120,7 @@ export function stepRun(
   return {
     run: { phase, countdownRemaining, elapsed, nextGate, finishTime, car },
     wheels: stepped.wheels,
+    axles: moved && { front: moved.front, rear: moved.rear },
     clearedGate,
   };
 }

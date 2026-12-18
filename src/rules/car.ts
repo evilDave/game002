@@ -43,10 +43,20 @@ export interface WheelState {
   slipMps: number;
 }
 
+/** How one axle's tyres are using the grip under them, for the dev menu's readout. */
+export interface AxleReading {
+  surface: Surface;
+  /** Force asked of the tyres as a share of the grip, 0 up; above 1 the axle slides. */
+  gripAsked: number;
+  sliding: boolean;
+}
+
 export interface CarStep {
   car: CarState;
   /** Front left, front right, rear left, rear right. */
   wheels: WheelState[];
+  front: AxleReading;
+  rear: AxleReading;
 }
 
 export interface CarWorld {
@@ -124,8 +134,10 @@ export function stepCar(
     state.steerAngle + clamp(targetAngle - state.steerAngle, -steerStep, steerStep);
 
   // The ground under each axle.
-  const frontSurface = world.surfaces[world.surfaceAt(state.x + a * cos, state.y + a * sin)];
-  const rearSurface = world.surfaces[world.surfaceAt(state.x - b * cos, state.y - b * sin)];
+  const frontSurfaceName = world.surfaceAt(state.x + a * cos, state.y + a * sin);
+  const rearSurfaceName = world.surfaceAt(state.x - b * cos, state.y - b * sin);
+  const frontSurface = world.surfaces[frontSurfaceName];
+  const rearSurface = world.surfaces[rearSurfaceName];
 
   // Driving, braking and reversing.
   const vx = state.forwardSpeed;
@@ -158,24 +170,6 @@ export function stepCar(
   const frontGripForce = frontSurface.grip * frontLoad;
   const rearGripForce = rearSurface.grip * rearGrip * rearLoad;
 
-  // Traction control: never more than a share of the grip, so the tyres keep cornering.
-  const driveLimit = (share: number, grip: number) =>
-    clamp(drive * share, -c.tractionGripShare * grip, c.tractionGripShare * grip);
-  let frontFx = driveLimit(c.frontDriveShare, frontGripForce);
-  let rearFx = driveLimit(1 - c.frontDriveShare, rearGripForce);
-  if (braking) {
-    // Anti-lock brakes: never more than a share of the grip, so the wheels keep steering.
-    frontFx -=
-      direction * Math.min(c.brakeForceN * c.frontBrakeShare, c.absGripShare * frontGripForce);
-    rearFx -=
-      direction * Math.min(c.brakeForceN * (1 - c.frontBrakeShare), c.absGripShare * rearGripForce);
-  }
-  if (!input.accelerate && drive === 0) {
-    frontFx -= direction * c.engineBrakingN * c.frontDriveShare;
-    rearFx -= direction * c.engineBrakingN * (1 - c.frontDriveShare);
-  }
-  if (input.handbrake) rearFx -= direction * c.handbrakeForceN;
-
   // Sideways tyre forces from the slip angle of each axle.
   const slipSpeed = Math.max(Math.abs(vx), c.slipAngleMinSpeedMps);
   const frontSideVelocity = state.sideSpeed + state.yawRate * a;
@@ -192,14 +186,42 @@ export function stepCar(
     rearFy = clamp(rearFy, ...stopLimit((rearLoad / g) * rearSideVelocity, dt));
   }
 
-  // Each axle's grip is a circle: forward and sideways forces share it.
-  const front = limitToGrip(frontFx, frontFy, frontGripForce);
-  const rear = limitToGrip(rearFx, rearFy, rearGripForce);
+  // Traction control: never more than a share of the grip, so the tyres keep cornering. The
+  // share falls from going straight to cornering at the limit, as the sideways force uses more of
+  // the grip, and rises again as the axle goes into a full slide: the wheels spin and push the car.
+  const driveLimit = (share: number, grip: number, sideForce: number) => {
+    const limit = tractionShare(sideForce, grip, c) * grip;
+    return clamp(drive * share, -limit, limit);
+  };
+  let frontFx = driveLimit(c.frontDriveShare, frontGripForce, frontFy);
+  let rearFx = driveLimit(1 - c.frontDriveShare, rearGripForce, rearFy);
+  if (braking) {
+    // Anti-lock brakes: never more than a share of the grip, so the wheels keep steering.
+    frontFx -=
+      direction * Math.min(c.brakeForceN * c.frontBrakeShare, c.absGripShare * frontGripForce);
+    rearFx -=
+      direction * Math.min(c.brakeForceN * (1 - c.frontBrakeShare), c.absGripShare * rearGripForce);
+  }
+  if (!input.accelerate && drive === 0) {
+    frontFx -= direction * c.engineBrakingN * c.frontDriveShare;
+    rearFx -= direction * c.engineBrakingN * (1 - c.frontDriveShare);
+  }
+  if (input.handbrake) rearFx -= direction * c.handbrakeForceN;
+
+  // Each axle's grip is a circle: forward and sideways forces share it. Under the brakes or the
+  // handbrake the sideways force keeps its full claim on the grip, so the anti-lock brakes leave
+  // the steering its grip and the handbrake still swings the tail.
+  const keepSide = braking || input.handbrake;
+  const front = limitToGrip(frontFx, frontFy, frontGripForce, keepSide ? null : c);
+  const rear = limitToGrip(rearFx, rearFy, rearGripForce, keepSide ? null : c);
 
   // Rolling resistance, drag from the ground (long grass, deep gravel) and air drag.
   const rolling =
     frontSurface.rollingResistance * frontLoad + rearSurface.rollingResistance * rearLoad;
   const groundDrag = -((frontSurface.dragNPerMps + rearSurface.dragNPerMps) / 2) * vx;
+  // Tyres pushed sideways plough through long grass and deep gravel.
+  const groundDragY =
+    -((frontSurface.sidewaysDragNPerMps + rearSurface.sidewaysDragNPerMps) / 2) * state.sideSpeed;
   const dragX = -c.dragNPerMps2 * speed * vx;
   const dragY = -c.dragNPerMps2 * speed * state.sideSpeed;
   const rollingX = -direction * rolling;
@@ -208,17 +230,18 @@ export function stepCar(
   const fy = front.fx * Math.sin(steerAngle) + front.fy * Math.cos(steerAngle) + rear.fy;
   let forwardSpeed =
     vx + ((fx + dragX + rollingX + groundDrag) / m + state.yawRate * state.sideSpeed) * dt;
-  let sideSpeed = state.sideSpeed + ((fy + dragY) / m - state.yawRate * vx) * dt;
+  let sideSpeed = state.sideSpeed + ((fy + dragY + groundDragY) / m - state.yawRate * vx) * dt;
   // While either axle slides, the steering still turns the car, scaled by the grip under the
-  // front wheels and faded in from a standstill, and the rotation is damped, so in a slide the
-  // steering sets how fast the car rotates.
+  // front wheels and faded in from a standstill (by the car's speed, not its forward speed, so it
+  // still works fully sideways), and the rotation is damped, so in a slide the steering sets how
+  // fast the car rotates.
   const sliding = front.sliding || rear.sliding;
   const slideSteer = sliding
     ? (steerAngle / c.maxSteerAngleRad) *
       c.slideSteerTorqueNm *
       frontSurface.grip *
-      Math.min(1, Math.abs(vx) / 5) *
-      (direction || 1)
+      Math.min(1, speed / c.slideSteerFadeSpeedMps) *
+      (vx < -c.slipAngleMinSpeedMps ? -1 : 1)
     : 0;
   let yawRate =
     state.yawRate +
@@ -262,7 +285,33 @@ export function stepCar(
     surface: world.surfaceAt(p.x, p.y),
     slipMps: i < 2 ? frontSlip : rearSlip,
   }));
-  return { car, wheels };
+  return {
+    car,
+    wheels,
+    front: { surface: frontSurfaceName, gripAsked: front.asked, sliding: front.sliding },
+    rear: { surface: rearSurfaceName, gripAsked: rear.asked, sliding: rear.sliding },
+  };
+}
+
+/**
+ * How far into a full slide an axle is, 0 (at most at the limit of its grip) to 1 (asked for
+ * `fullSlideGripAsked` times its grip sideways, or more), from the sideways force asked of it.
+ */
+function intoFullSlide(sideAsked: number, c: CarConfig): number {
+  return clamp((sideAsked - 1) / (c.fullSlideGripAsked - 1), 0, 1);
+}
+
+/** The most of an axle's grip traction control lets the engine use, 0 to 1. */
+function tractionShare(sideForce: number, grip: number, c: CarConfig): number {
+  const sideAsked = grip > 0 ? Math.abs(sideForce) / grip : Infinity;
+  if (sideAsked <= 1) {
+    return lerp(c.straightTractionGripShare, c.tractionGripShare, sideAsked);
+  }
+  return lerp(c.tractionGripShare, c.slideTractionGripShare, intoFullSlide(sideAsked, c));
+}
+
+function lerp(from: number, to: number, share: number): number {
+  return from + (to - from) * share;
 }
 
 function steering(input: CarInput): boolean {
@@ -274,14 +323,25 @@ function stopLimit(momentum: number, dt: number): [number, number] {
   return [-limit, limit];
 }
 
+/**
+ * Fits an axle's forward and sideways forces into its grip. The sideways force asked for grows
+ * with the slip angle without limit, so, given `c`, going into a full slide it is brought down
+ * towards `slideSideForceCap` times the grip: otherwise it would dwarf the drive and scale it away
+ * to nothing.
+ */
 function limitToGrip(
   fx: number,
-  fy: number,
+  fyAsked: number,
   maxForce: number,
-): { fx: number; fy: number; sliding: boolean; forwardExcess: number } {
-  const total = Math.hypot(fx, fy);
+  c: CarConfig | null,
+): { fx: number; fy: number; sliding: boolean; forwardExcess: number; asked: number } {
+  const askedTotal = Math.hypot(fx, fyAsked);
+  const asked = maxForce > 0 ? askedTotal / maxForce : askedTotal > 0 ? Infinity : 0;
   const forwardExcess = maxForce > 0 ? Math.abs(fx) / maxForce - 1 : 0;
-  if (total <= maxForce) return { fx, fy, sliding: false, forwardExcess };
-  const scale = maxForce / total;
-  return { fx: fx * scale, fy: fy * scale, sliding: true, forwardExcess };
+  if (askedTotal <= maxForce) return { fx, fy: fyAsked, sliding: false, forwardExcess, asked };
+  const sideAsked = Math.abs(fyAsked) / maxForce;
+  const side = c ? lerp(sideAsked, c.slideSideForceCap, intoFullSlide(sideAsked, c)) : sideAsked;
+  const fy = Math.sign(fyAsked) * side * maxForce;
+  const scale = maxForce / Math.max(Math.hypot(fx, fy), maxForce);
+  return { fx: fx * scale, fy: fy * scale, sliding: true, forwardExcess, asked };
 }
