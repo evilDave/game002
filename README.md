@@ -67,6 +67,12 @@ There are two copies of the game:
   and the build ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys to
   https://evildave.github.io/game002/. If any check fails, the live site is left as it was.
 
+The dev menu (type `dev`, or tap the title five times) is on `npm start` and the GitHub Pages
+copy only. The Cloudflare copy has none, so nobody can change the car and post a time to the
+shared leaderboard. Each workflow sets `VITE_DEPLOY_TARGET` (`pages` or `cloudflare`) for its
+build, and a build without it, such as a plain `npm run build`, has no dev menu: see
+[src/dev/devAccess.ts](src/dev/devAccess.ts).
+
 To roll back the Cloudflare copy, open the Cloudflare dashboard, **Workers & Pages → game002 →
 Deployments**, and roll back to an earlier deployment. The records stay as they are: a rollback
 changes the code, not the data. Shared records cannot be cleared on Cloudflare; only the local

@@ -9,6 +9,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { MARKS_CONFIG } from './config/marks';
 import { RENDERING_CONFIG } from './config/rendering';
 import { TRACK_CONFIG } from './config/track';
+import { DEV_MENU_ACCESS } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
 import { Game } from './game';
 import { Hud } from './hud/hud';
@@ -120,13 +121,16 @@ hud.startScreen.addEventListener('click', () => {
   game.begin(audio);
 });
 
-createDevMenu(hud.title, {
-  clearRecords: () => game.clearRecords(),
-  onOpenChange: (open) => {
-    controls.active = !open && hud.startScreen.classList.contains('hidden');
-    if (open) document.exitPointerLock?.();
-  },
-});
+// No dev menu on the Cloudflare copy: typing `dev` there does nothing (see dev/devAccess.ts).
+if (DEV_MENU_ACCESS === 'open') {
+  createDevMenu(hud.title, {
+    clearRecords: () => game.clearRecords(),
+    onOpenChange: (open) => {
+      controls.active = !open && hud.startScreen.classList.contains('hidden');
+      if (open) document.exitPointerLock?.();
+    },
+  });
+}
 
 engine.runRenderLoop(() => {
   game.frame(engine.getDeltaTime() / 1000);
