@@ -243,11 +243,18 @@ body {
 
 .hud-message.shown {
   display: block;
+  /* Clicking or tapping the finish message goes back to the foyer. */
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .hud-message .new-best {
   color: #ffb21e;
   font-weight: 700;
+}
+
+.hud-message .finish-place {
+  font-size: 20px;
 }
 
 .hud-message .small {
@@ -286,47 +293,102 @@ body {
   border-radius: 3px;
 }
 
-.start-screen {
+.foyer {
   position: absolute;
   inset: 0;
-  display: flex;
+  display: none;
   flex-direction: column;
   align-items: center;
   background: rgba(8, 12, 8, 0.6);
-  pointer-events: auto;
-  cursor: pointer;
   text-align: center;
   padding: 16px;
   box-sizing: border-box;
-  /* With the leaderboard it may not fit a phone held sideways: scroll, keeping the top in view. */
+  /* With the leaderboard it may not fit a phone held sideways: keep the top in view. */
   justify-content: safe center;
   overflow-y: auto;
+  /* Drags, pinches and the wheel go through to the stage behind; only the buttons take them. */
+  pointer-events: none;
 }
 
-.start-screen.hidden {
-  display: none;
+body.in-foyer .foyer {
+  display: flex;
 }
 
-.start-screen h1 {
-  margin: 0 0 12px;
+/* Escape in the foyer hides its overlay, the Dev button and the readout, to show only the stage. */
+body.in-foyer.foyer-overlay-hidden .foyer,
+body.in-foyer.foyer-overlay-hidden .dev-button,
+body.in-foyer.foyer-overlay-hidden .dev-readout {
+  display: none !important;
+}
+
+.foyer h1 {
+  margin: 0 0 16px;
   font-size: 56px;
   letter-spacing: 2px;
 }
 
-.start-prompt {
-  font-size: 22px;
-  margin: 0 0 20px;
+.race-button {
+  pointer-events: auto;
+  font:
+    800 26px system-ui,
+    sans-serif;
+  letter-spacing: 1px;
+  padding: 12px 56px;
+  border-radius: 10px;
+  border: 2px solid #ffd27a;
+  background: #ffb21e;
+  color: #111;
+  cursor: pointer;
+  text-shadow: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
 }
 
-.start-help {
+/* No key hint under the button on a touch screen: leave its space. */
+body.touch .race-button {
+  margin-bottom: 16px;
+}
+
+.race-button:hover {
+  background: #ffc247;
+}
+
+.foyer-hint {
+  margin: 8px 0 16px;
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+.foyer-help {
   margin: 4px 0;
   font-size: 15px;
   opacity: 0.85;
 }
 
+.foyer-best {
+  margin-top: 14px;
+  font-size: 18px;
+}
+
+.foyer-best b {
+  /* The silvery blue of the player's own best line. */
+  color: #a0b9eb;
+  font-variant-numeric: tabular-nums;
+}
+
+/* In the foyer only its overlay shows: no timing panel, steering bar, messages or touch controls. */
+body.in-foyer .hud-panel,
+body.in-foyer .hud-steering,
+body.in-foyer .hud-countdown,
+body.in-foyer .hud-message,
+body.in-foyer .hud-gate-arrow,
+body.in-foyer .touch-controls {
+  display: none;
+}
+
 .dev-button {
   position: fixed;
-  right: 72px;
+  /* Clear of the ↻ and ⌂ buttons at the top right of a touch screen. */
+  right: 132px;
   top: 20px;
   z-index: 20;
   padding: 6px 12px;
@@ -513,12 +575,17 @@ body.touch .desktop-only {
   font-size: 12px;
 }
 
-.touch-restart {
+.touch-restart,
+.touch-foyer {
   top: 12px;
   right: 12px;
   width: 48px;
   height: 48px;
   font-size: 24px;
+}
+
+.touch-foyer {
+  right: 72px;
 }
 
 .dev-check {

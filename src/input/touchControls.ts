@@ -5,8 +5,9 @@ import type { Steering } from './steering';
 /**
  * On-screen controls for touch screens. A thumb dragged sideways anywhere on the left half
  * steers, like a self-centring wheel: let go and the steering returns to straight. Buttons on the
- * right accelerate, brake (hold to reverse) and pull the handbrake. They show once the screen is
- * touched, or straight away on a device whose main pointer is a finger.
+ * right accelerate, brake (hold to reverse) and pull the handbrake; at the top right, ↻ restarts and
+ * ⌂ goes back to the foyer. They show in a race once the screen is touched, or straight away on a
+ * device whose main pointer is a finger.
  */
 export class TouchControls {
   accelerate = false;
@@ -14,6 +15,8 @@ export class TouchControls {
   handbrake = false;
   /** Called when the restart button is tapped. */
   onRestart: () => void = () => {};
+  /** Called when the foyer button is tapped. */
+  onFoyer: () => void = () => {};
 
   private steerPointer: number | null = null;
   private readonly ring: HTMLElement;
@@ -29,7 +32,8 @@ export class TouchControls {
       <button class="touch-button touch-handbrake" data-id="handbrake">${TEXTS.handbrakeButton}</button>
       <button class="touch-button touch-brake" data-id="brake">${TEXTS.brakeButton}</button>
       <button class="touch-button touch-accelerate" data-id="accelerate">${TEXTS.accelerateButton}</button>
-      <button class="touch-button touch-restart" data-id="restart">${TEXTS.restartButton}</button>`;
+      <button class="touch-button touch-restart" data-id="restart">${TEXTS.restartButton}</button>
+      <button class="touch-button touch-foyer" data-id="foyer">${TEXTS.foyerButton}</button>`;
     document.body.appendChild(root);
     const find = (id: string) => root.querySelector(`[data-id="${id}"]`) as HTMLElement;
     this.ring = find('ring');
@@ -71,6 +75,7 @@ export class TouchControls {
     this.holdButton(find('brake'), (down) => (this.brake = down));
     this.holdButton(find('handbrake'), (down) => (this.handbrake = down));
     find('restart').addEventListener('click', () => this.onRestart());
+    find('foyer').addEventListener('click', () => this.onFoyer());
   }
 
   /** Puts the knob where the thumb's steering is. */

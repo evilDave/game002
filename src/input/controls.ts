@@ -17,13 +17,27 @@ export class Controls {
   private readonly touch = new TouchControls(this.steering);
   /** Called when the restart key is pressed or the restart button tapped. */
   onRestart: () => void = () => {};
+  /** Called when Escape is pressed or the foyer button tapped. */
+  onFoyer: () => void = () => {};
+  /** Called when Enter or Space is pressed: start a race from the foyer, or leave a finished one. */
+  onDone: () => void = () => {};
+  /**
+   * Called when the browser lets go of the mouse while it steers. Browsers take Escape for
+   * themselves while they hold the pointer, so this is how Escape reaches the game in a race.
+   */
+  onPointerFreed: () => void = () => {};
+  /** True while the game itself is letting go of the pointer, so that is not taken for Escape. */
+  private freeing = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.touch.onRestart = () => this.onRestart();
+    this.touch.onFoyer = () => this.onFoyer();
     window.addEventListener('keydown', (event) => {
       // Typing a name (or a dev setting) must not drive.
       if (event.repeat || isTyping(event.target)) return;
       if (this.is('restart', event.code)) this.onRestart();
+      if (this.is('foyer', event.code)) this.onFoyer();
+      if (this.is('done', event.code)) this.onDone();
       if (Object.values(CONTROLS_CONFIG.keys).flat().includes(event.code)) event.preventDefault();
       this.held.add(event.code);
     });
@@ -32,10 +46,16 @@ export class Controls {
     window.addEventListener('mousemove', (event) => {
       if (this.active) this.steering.mouseMoved(event.movementX);
     });
+    let locked = false;
     document.addEventListener('pointerlockchange', () => {
-      if (document.pointerLockElement === canvas) this.steering.mouseCaptured();
+      const wasLocked = locked;
+      locked = document.pointerLockElement === canvas;
+      if (locked) this.steering.mouseCaptured();
+      else if (wasLocked && !this.freeing && document.hasFocus()) this.onPointerFreed();
+      this.freeing = false;
     });
     canvas.addEventListener('mousedown', () => {
+      if (!this.active) return;
       this.centre();
       this.lockPointer();
     });
@@ -49,6 +69,13 @@ export class Controls {
     if (document.pointerLockElement === this.canvas) return;
     // Not every browser allows this (phones do not); steering still works without it.
     this.canvas.requestPointerLock?.()?.catch?.(() => {});
+  }
+
+  /** Lets go of the mouse, for a menu, the finish or the foyer. */
+  freePointer(): void {
+    if (document.pointerLockElement !== this.canvas) return;
+    this.freeing = true;
+    document.exitPointerLock?.();
   }
 
   centre(): void {

@@ -10,6 +10,7 @@ import { edgeArrow } from './hud/edgeArrow';
 import type { Hud } from './hud/hud';
 import { openNameDialog } from './hud/nameDialog';
 import type { Controls } from './input/controls';
+import type { LookControls } from './input/lookControls';
 import type { CarView } from './render/carView';
 import type { FollowCamera } from './render/followCamera';
 import type { GatesView } from './render/gatesView';
@@ -43,6 +44,10 @@ export interface GameParts {
   carView: CarView;
   gatesView: GatesView;
   camera: FollowCamera;
+  /** Looking around the stage in the foyer. */
+  look: LookControls;
+  /** The page's sound, made or woken up on the player's first click, tap or key. */
+  audio: () => AudioContext;
   /** Every run's marks, built up over all runs. */
   allMarks: MarkLayer;
   /** The player's best run's marks, drawn apart. */
@@ -55,8 +60,15 @@ export interface GameParts {
   carTuned: () => boolean;
 }
 
-/** Runs the time trial: countdown, driving, gates, finish, marks and records. */
+/**
+ * Runs the game: the foyer between races, and the time trial itself (countdown, driving, gates,
+ * finish, marks and records).
+ */
 export class Game {
+  /** In the foyer, looking around the stage, or in a race. The game opens in the foyer. */
+  private mode: 'foyer' | 'race' = 'foyer';
+  /** When the run finished, by `performance.now()`, or null before the finish. */
+  private finishedAt: number | null = null;
   private run: RunState;
   private recorder: MarkRecorder = newMarkRecorder();
   /** Marks laid so far in this run, up to the finish. */
@@ -66,7 +78,6 @@ export class Game {
   private shownCountdown = 0;
   private beep: CountdownBeep | null = null;
   private saveTimer: number | undefined;
-  private started = false;
   /** The records server's records for this track, or null when playing without the server. */
   private shared: SharedRecords | null = null;
   private namingOpen = false;
@@ -80,13 +91,30 @@ export class Game {
   private thrown = false;
 
   constructor(private readonly parts: GameParts) {
+    const { controls, hud, look, carView } = parts;
     this.run = startRun(parts.track, this.settings());
-    parts.camera.snap(this.run.car);
-    parts.carView.update(this.run.car);
+    carView.update(this.run.car);
+    carView.setVisible(false);
     parts.gatesView.show(0);
-    parts.hud.showGates(0, parts.track.gates.length);
-    parts.controls.onRestart = () => {
-      if (this.started) this.restart();
+    hud.showGates(0, parts.track.gates.length);
+    look.enabled = true;
+    look.showHome(parts.camera.startView(this.run.car));
+    controls.onRestart = () => {
+      if (this.mode === 'race') this.restart();
+    };
+    // Escape: from a race to the foyer, and in the foyer hides or shows its overlay.
+    controls.onFoyer = () => {
+      if (this.mode === 'race') this.toFoyer();
+      else hud.toggleFoyerOverlay();
+    };
+    controls.onDone = () => this.done();
+    // Escape while the mouse steers: the browser takes the key, and lets go of the pointer.
+    controls.onPointerFreed = () => {
+      if (this.mode === 'race' && controls.active && this.run.phase !== 'finished') this.toFoyer();
+    };
+    hud.onRace = () => this.race();
+    hud.onFinishTapped = () => {
+      if (this.run.phase === 'finished') this.toFoyer();
     };
     window.addEventListener('pagehide', () => {
       this.logRunEnded('left', true);
@@ -116,25 +144,76 @@ export class Game {
     this.showShared(view);
     this.setBest(view.best);
     this.parts.hud.showBest(view.best?.timeSeconds ?? null);
-    if (this.started) shared.startHeartbeat();
+    // The player is here from the moment the game opens, in the foyer or racing.
+    shared.startHeartbeat();
   }
 
-  /** The first start, from the start screen's click or tap (which also allows sound). */
-  begin(audio: AudioContext): void {
-    this.beep = new CountdownBeep(audio);
-    this.started = true;
-    this.shared?.startHeartbeat();
-    this.restart();
+  /** True in a race, false in the foyer. */
+  get racing(): boolean {
+    return this.mode === 'race';
+  }
+
+  /** Starts a race from the foyer. */
+  race(): void {
+    if (this.mode === 'race' || this.namingOpen) return;
+    const { hud, controls, carView, look } = this.parts;
+    this.beep ??= new CountdownBeep(this.parts.audio());
+    this.mode = 'race';
+    look.enabled = false;
+    hud.showFoyer(false);
+    carView.setVisible(true);
+    controls.active = true;
+    controls.lockPointer();
+    this.resetRun();
+  }
+
+  /** Leaves the race for the foyer, sending its marks as a restart does. */
+  toFoyer(): void {
+    if (this.mode !== 'race') return;
+    const { hud, controls, carView, look } = this.parts;
+    this.endRun('left');
+    this.resetRun();
+    this.mode = 'foyer';
+    controls.active = false;
+    controls.freePointer();
+    carView.setVisible(false);
+    hud.showFoyer(true);
+    look.enabled = true;
+    look.showHome(this.parts.camera.startView(this.run.car));
+  }
+
+  /** Enter or Space: a race from the foyer, or back to the foyer from a finished race. */
+  private done(): void {
+    if (this.mode === 'foyer') {
+      this.race();
+      return;
+    }
+    const sinceFinish = this.finishedAt === null ? 0 : performance.now() - this.finishedAt;
+    if (this.finishedAt !== null && sinceFinish >= RUN_CONFIG.finishKeysDelaySeconds * 1000) {
+      this.toFoyer();
+    }
   }
 
   restart(): void {
-    const { track, camera, gatesView, hud, controls } = this.parts;
+    const { controls } = this.parts;
     // The pointer is freed at the finish (see `finish`); take it back for mouse steering.
-    if (this.started && controls.active) controls.lockPointer();
-    this.logRunEnded('restarted');
+    if (controls.active) controls.lockPointer();
+    this.endRun('restarted');
+    this.resetRun();
+  }
+
+  /** Logs the run as it ends and sends its marks (with shared records) or saves them. */
+  private endRun(ending: RunEnding): void {
+    this.logRunEnded(ending);
     if (this.shared) void this.refreshShared();
     else this.scheduleSave(0);
+  }
+
+  /** Puts the car back on the start line for a new run, before its countdown. */
+  private resetRun(): void {
+    const { track, camera, gatesView, hud, controls } = this.parts;
     this.run = startRun(track, this.settings());
+    this.finishedAt = null;
     this.thrown = false;
     controls.startRun();
     this.recorder = newMarkRecorder();
@@ -159,7 +238,7 @@ export class Game {
     this.holdsRecord = false;
     hud.showBest(null);
     if (this.shared) this.showShared(await this.shared.refreshBoard());
-    if (this.started) this.restart();
+    if (this.mode === 'race') this.restart();
   }
 
   /** Dev menu: throws the car into a slide test. False if there is no such ground near it. */
@@ -183,12 +262,13 @@ export class Game {
 
   /** Moves the game on by one frame of `frameSeconds`. */
   frame(frameSeconds: number): void {
-    const { controls, carView, camera, allMarks, bestMarks, hud, track } = this.parts;
+    const { controls, carView, camera, look, allMarks, bestMarks, hud, track } = this.parts;
+    const racing = this.mode === 'race';
     const dt = Math.min(frameSeconds, RUN_CONFIG.maxFrameSeconds);
     const input = controls.read(dt);
     hud.showSteering(controls.steer);
 
-    if (this.started) {
+    if (racing) {
       const step = 1 / RUN_CONFIG.physicsStepsPerSecond;
       this.stepAccumulator += dt;
       while (this.stepAccumulator >= step) {
@@ -198,7 +278,7 @@ export class Game {
     }
 
     const number = countdownNumber(this.run);
-    if (this.started && number !== this.shownCountdown) {
+    if (racing && number !== this.shownCountdown) {
       if (number > 0) {
         hud.showCountdown(String(number));
         this.beep?.play('count');
@@ -210,7 +290,11 @@ export class Game {
     }
 
     carView.update(this.run.car);
-    camera.update(this.run.car, dt);
+    if (racing) {
+      camera.update(this.run.car, dt);
+    } else {
+      camera.showLook(look.update(dt));
+    }
     allMarks.flush();
     bestMarks.flush();
     this.parts.recordMarks.flush();
@@ -223,7 +307,7 @@ export class Game {
   private showGateArrow(): void {
     const { track, camera, hud } = this.parts;
     const gate = track.gates[this.run.nextGate];
-    if (!this.started || !gate || this.run.phase === 'finished') {
+    if (this.mode !== 'race' || !gate || this.run.phase === 'finished') {
       hud.showGateArrow(null);
       return;
     }
@@ -266,8 +350,9 @@ export class Game {
   }
 
   private finish(time: number): void {
-    const { hud, store, track } = this.parts;
+    const { hud, store, track, controls } = this.parts;
     const tuned = this.tuned();
+    this.finishedAt = performance.now();
     this.logRunEnded('finished');
     // A tuned car's time is never a best, wherever records are kept (decision 23), nor is a
     // time with the car thrown by the dev menu.
@@ -279,9 +364,9 @@ export class Game {
       if (!this.shared) void store.saveBest(track.key, best);
     }
     hud.showFinish(time, newBest, tuned);
+    // Free the mouse pointer, so the finish message can be clicked to go to the foyer.
+    controls.freePointer();
     if (this.shared) {
-      // Free the mouse pointer, so the name button on the finish message can be clicked.
-      document.exitPointerLock?.();
       void this.sendFinish(this.shared, time, newBest);
       this.askNameAfterFirstFinish(this.shared);
     }
@@ -315,7 +400,7 @@ export class Game {
     this.namingOpen = true;
     const wasActive = controls.active;
     controls.active = false;
-    document.exitPointerLock?.();
+    controls.freePointer();
     openNameDialog({
       name: shared.player?.name ?? '',
       firstTime,
@@ -338,7 +423,7 @@ export class Game {
     });
   }
 
-  /** Sends a finished run's marks, and the run itself if it is a new best, then shows the board. */
+  /** Sends a finished run's marks, and the run itself if it is a new best, then the board. */
   private async sendFinish(shared: SharedRecords, time: number, newBest: boolean): Promise<void> {
     try {
       void shared.outbox.endRun();
@@ -349,7 +434,7 @@ export class Game {
     }
   }
 
-  /** After a restart: sends the last run's marks and shows what others have done meanwhile. */
+  /** After a run: sends its marks and shows what others have done meanwhile. */
   private async refreshShared(): Promise<void> {
     try {
       this.showShared(await this.shared!.refresh());

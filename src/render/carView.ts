@@ -98,6 +98,12 @@ export class CarView {
     this.shadow.isPickable = false;
   }
 
+  /** Shows or hides the car and its shadow (hidden in the foyer). */
+  setVisible(visible: boolean): void {
+    this.root.setEnabled(visible);
+    this.shadow.setEnabled(visible);
+  }
+
   update(car: CarState): void {
     this.root.position.set(car.x, 0, car.y);
     this.root.rotation.y = yawFor(car.heading);

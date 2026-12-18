@@ -4,7 +4,10 @@ import { boardHtml, escapeHtml } from './board';
 import type { ArrowPlacement } from './edgeArrow';
 import { formatTime } from './formatTime';
 
-/** The HTML laid over the game: times, gates, countdown, messages and the start screen. */
+/**
+ * The HTML laid over the game: in a race the times, gates, countdown and messages; between races
+ * the foyer's panel, with the leaderboard, the name button and the way into a race.
+ */
 export class Hud {
   private readonly time: HTMLElement;
   private readonly best: HTMLElement;
@@ -16,16 +19,20 @@ export class Hud {
   private readonly recordRow: HTMLElement;
   private readonly record: HTMLElement;
   private readonly recordHolder: HTMLElement;
-  private readonly startBoard: HTMLElement;
-  private readonly startName: HTMLButtonElement;
-  readonly startScreen: HTMLElement;
+  private readonly foyerBoard: HTMLElement;
+  private readonly foyerBest: HTMLElement;
+  private readonly foyerBestTime: HTMLElement;
+  private readonly foyerName: HTMLButtonElement;
   readonly title: HTMLElement;
-  /** Shared records: whether there are any, the board, and the player's name. */
+  /** Shared records: whether there are any, and the board. */
   private shared = false;
   private board: BoardAnswer = { top: [], you: null };
-  private playerName = '';
   /** Called when the player asks to change their name. */
   onEditName: () => void = () => {};
+  /** Called when the player asks for a race from the foyer. */
+  onRace: () => void = () => {};
+  /** Called when the finish message is clicked or tapped, which goes back to the foyer. */
+  onFinishTapped: () => void = () => {};
 
   constructor() {
     const root = element('div', 'hud');
@@ -41,13 +48,17 @@ export class Hud {
       <div class="hud-message" data-id="message"></div>
       <div class="hud-gate-arrow" data-id="arrow"></div>
       <div class="hud-steering"><div class="hud-steering-centre"></div><div class="hud-steering-marker" data-id="steer"></div></div>
-      <div class="start-screen" data-id="start">
+      <div class="foyer" data-id="foyer">
         <h1 data-id="title">${TEXTS.title}</h1>
-        <p class="start-prompt">${TEXTS.startPrompt}</p>
-        ${TEXTS.controlsHelp.map((line) => `<p class="start-help desktop-only">${line}</p>`).join('')}
-        ${TEXTS.touchHelp.map((line) => `<p class="start-help touch-only">${line}</p>`).join('')}
-        <div class="start-board" data-id="start-board"></div>
-        <button class="name-button" data-id="start-name"></button>
+        <button class="race-button" data-id="race">${TEXTS.raceButton}</button>
+        <p class="foyer-hint desktop-only">${TEXTS.raceKeyHint}</p>
+        ${TEXTS.controlsHelp.map((line) => `<p class="foyer-help desktop-only">${line}</p>`).join('')}
+        ${TEXTS.touchHelp.map((line) => `<p class="foyer-help touch-only">${line}</p>`).join('')}
+        <p class="foyer-help desktop-only">${TEXTS.lookHelp}</p>
+        <p class="foyer-help touch-only">${TEXTS.touchLookHelp}</p>
+        <div class="foyer-best" data-id="foyer-best"><span>${TEXTS.best}</span> <b data-id="foyer-best-time">${TEXTS.noBest}</b></div>
+        <div class="foyer-board" data-id="foyer-board"></div>
+        <button class="name-button" data-id="foyer-name"></button>
       </div>`;
     document.body.appendChild(root);
     const find = (id: string) => root.querySelector(`[data-id="${id}"]`) as HTMLElement;
@@ -58,25 +69,27 @@ export class Hud {
     this.message = find('message');
     this.steeringMarker = find('steer');
     this.gateArrow = find('arrow');
-    this.startScreen = find('start');
     this.title = find('title');
     this.recordRow = find('record-row');
     this.record = find('record');
     this.recordHolder = find('record-holder');
-    this.startBoard = find('start-board');
-    this.startName = find('start-name') as HTMLButtonElement;
-    // Name buttons sit on the start screen and the finish message: a click on one must not also
-    // start the game, so it is caught on the way down, before the start screen sees it.
-    root.addEventListener(
-      'click',
-      (event) => {
-        if (!(event.target instanceof HTMLElement) || !event.target.closest('.name-button')) return;
-        event.stopPropagation();
-        this.onEditName();
-      },
-      true,
-    );
+    this.foyerBoard = find('foyer-board');
+    this.foyerBest = find('foyer-best');
+    this.foyerBestTime = find('foyer-best-time');
+    this.foyerName = find('foyer-name') as HTMLButtonElement;
+    // Let go of the buttons once used, so Enter or Space afterwards is the game's, not a click.
+    this.foyerName.addEventListener('click', () => {
+      this.foyerName.blur();
+      this.onEditName();
+    });
+    const race = find('race');
+    race.addEventListener('click', () => {
+      race.blur();
+      this.onRace();
+    });
+    this.message.addEventListener('click', () => this.onFinishTapped());
     this.showShared(false);
+    this.showFoyer(true);
   }
 
   /** Shows or hides everything that needs the records server: record, board and name. */
@@ -84,8 +97,26 @@ export class Hud {
     this.shared = shared;
     this.recordRow.style.display = shared ? '' : 'none';
     this.recordHolder.style.display = shared ? '' : 'none';
-    this.startBoard.style.display = shared ? '' : 'none';
-    this.startName.style.display = shared ? '' : 'none';
+    this.foyerBoard.style.display = shared ? '' : 'none';
+    this.foyerName.style.display = shared ? '' : 'none';
+    // With shared records the player's best is on the leaderboard.
+    this.foyerBest.style.display = shared ? 'none' : '';
+  }
+
+  /** Shows the foyer, with its overlay, or the race's HUD. */
+  showFoyer(open: boolean): void {
+    document.body.classList.toggle('in-foyer', open);
+    document.body.classList.remove('foyer-overlay-hidden');
+    if (open) {
+      this.hideMessage();
+      this.showCountdown('');
+      this.showGateArrow(null);
+    }
+  }
+
+  /** Hides the foyer's overlay, leaving only the stage, or shows it again. */
+  toggleFoyerOverlay(): void {
+    document.body.classList.toggle('foyer-overlay-hidden');
   }
 
   /** The track's record and who holds it, or nobody yet (null). */
@@ -97,23 +128,19 @@ export class Hud {
   showBoard(board: BoardAnswer): void {
     this.board = board;
     this.showRecord(board.top[0] ?? null);
-    const html = boardHtml(board);
-    this.startBoard.innerHTML = html;
-    const finishBoard = this.message.querySelector('[data-id="finish-board"]');
-    if (finishBoard) finishBoard.innerHTML = html;
+    this.foyerBoard.innerHTML = boardHtml(board);
+    const place = this.message.querySelector('[data-id="finish-place"]');
+    if (place) place.innerHTML = this.placeHtml();
+  }
+
+  /** The player's place on the leaderboard, for the finish message, or nothing without one. */
+  private placeHtml(): string {
+    const you = this.board.you ?? this.board.top.find((e) => e.you);
+    return you ? `${TEXTS.place} <b>${you.place}</b>` : '';
   }
 
   showPlayerName(name: string): void {
-    this.playerName = name;
-    for (const button of this.nameButtons()) button.innerHTML = this.nameButtonHtml();
-  }
-
-  private nameButtons(): HTMLElement[] {
-    return [...document.querySelectorAll<HTMLElement>('.hud .name-button')];
-  }
-
-  private nameButtonHtml(): string {
-    return `${TEXTS.nameButton} <b>${escapeHtml(this.playerName)}</b> ✎`;
+    this.foyerName.innerHTML = `${TEXTS.nameButton} <b>${escapeHtml(name)}</b> ✎`;
   }
 
   showTime(seconds: number): void {
@@ -121,7 +148,9 @@ export class Hud {
   }
 
   showBest(seconds: number | null): void {
-    this.best.textContent = seconds === null ? TEXTS.noBest : formatTime(seconds);
+    const text = seconds === null ? TEXTS.noBest : formatTime(seconds);
+    this.best.textContent = text;
+    this.foyerBestTime.textContent = text;
   }
 
   showGates(cleared: number, total: number): void {
@@ -137,18 +166,16 @@ export class Hud {
     if (text) this.countdown.classList.add('pop');
   }
 
-  /** The finish message. A tuned car's time is never a best, and the message says so. */
+  /**
+   * The finish message: the time, and the player's place with shared records. A tuned car's time
+   * is never a best, and the message says so. Clicking or tapping it goes back to the foyer.
+   */
   showFinish(seconds: number, newBest: boolean, tuned = false): void {
     this.message.innerHTML = `
       <div>${TEXTS.finished} <b>${formatTime(seconds)}</b></div>
       ${newBest ? `<div class="new-best">${TEXTS.newBest}</div>` : ''}
       ${tuned ? `<div class="small">${TEXTS.tunedNotKept}</div>` : ''}
-      ${
-        this.shared
-          ? `<div class="finish-board" data-id="finish-board">${boardHtml(this.board)}</div>
-             <button class="name-button">${this.nameButtonHtml()}</button>`
-          : ''
-      }
+      ${this.shared ? `<div class="finish-place" data-id="finish-place">${this.placeHtml()}</div>` : ''}
       <div class="small">${isTouch() ? TEXTS.touchRestartPrompt : TEXTS.restartPrompt}</div>`;
     this.message.classList.add('shown');
   }
