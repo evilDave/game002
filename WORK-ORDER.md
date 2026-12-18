@@ -25,21 +25,13 @@ The markers on each line:
 
 ## Ready for an agent
 
-The first play-test's issues come first, as the owner asked.
-
-1. #11 Turn the dev menu off on the Cloudflare copy · agent · urgent: anyone on the live copy can change the car's settings and post a record. Ends with a human step: the owner deploys to Cloudflare. #9 then puts the dev menu behind the admin password.
-2. #5 Start in a foyer between races · decide first · the biggest change to how the game is met; reworks the start screen, the finish and the camera. Touches `src/game.ts`, `src/hud/`, the camera and `src/input/`.
-3. #6 Dim the highlighted lines · agent · small and self-contained: mark colours in config, the HUD's colours, and decisions 10 and 16.
-4. #7 Start every run with the steering straight · agent · a bug, small. Touches `src/input/controls.ts` and the start of a run in `src/game.ts`, as #5 does: run it alongside #5 if the owner wants both at once, and whichever merges second rebases.
-5. #8 Tune the handling · agent · recovering from off the road, control in a full slide (folded in from #10) and pulling away, tuned with the owner over several rounds. Touches the car's rules and config and the dev menu, nothing else here.
-6. #9 Admin page behind a password · decide first · decisions, then an OpenSpec change. Also puts the live dev menu behind the admin password (owner, after #11). Mostly the server; its game-side part (visits, runs, who is online) touches `src/game.ts`, so it rebases after #5. Ends with a human step: the owner sets the password secret and deploys.
-7. #1 Run each checkout's records server on its own port · agent · until it is done, two checkouts running the game at once share one records server, so the second checkout's game talks to the first's. That matters most for #9, which changes the server. Small, and touches only `vite.config.ts`, so it can run alongside any of the above.
-8. #3 Engine and tyre sounds · decide first · small and self-contained; touches the game side only.
-9. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
+1. #5 Start in a foyer between races · decide first · the biggest change to how the game is met; reworks the start screen, the finish and the camera. Touches `src/game.ts`, `src/hud/`, the camera and `src/input/`.
+2. #3 Engine and tyre sounds · decide first · small and self-contained; touches the game side only. Its mute button goes on the start screen, which #5 replaces with the foyer: whichever merges second moves it.
+3. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
 
 ## Decisions waiting on a person
 
-- #4 Decide whether to keep the GitHub Pages copy, and how Cloudflare deploys · owner
+- #4 Decide whether to keep the GitHub Pages copy, and how Cloudflare deploys · owner · a worker puts the two questions to the owner, then does the repo part (workflows and docs).
 
 ## Backlog
 
