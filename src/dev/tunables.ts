@@ -1,7 +1,9 @@
 import { CAMERA_CONFIG } from '../config/camera';
 import { CAR_CONFIG } from '../config/car';
 import { CONTROLS_CONFIG } from '../config/controls';
+import { MARKS_CONFIG } from '../config/marks';
 import { SURFACE_CONFIG } from '../config/surfaces';
+import type { LineStyle } from '../rules/lines';
 
 /** A value the dev menu can change. */
 export interface Tunable {
@@ -26,6 +28,45 @@ const t = (
   max: number,
   step: number,
 ): Tunable => ({ id: `${section}.${label}`, section, label, units, min, max, step, target, key });
+
+/** The dev menu's section for the highlighted lines, which are drawn again when tuned. */
+export const LINES_SECTION = 'Lines';
+
+/** Tunables for one highlighted line's colour, one channel each, and its two opacities. */
+const lineTunables = (name: string, style: LineStyle): Tunable[] => [
+  ...(['red', 'green', 'blue'] as const).map((channel, i) =>
+    t(
+      LINES_SECTION,
+      style.colour as unknown as Record<string, unknown>,
+      String(i),
+      `${name} ${channel}`,
+      '0–255',
+      0,
+      255,
+      1,
+    ),
+  ),
+  t(
+    LINES_SECTION,
+    style as unknown as Record<string, unknown>,
+    'baseAlpha',
+    `${name} opacity rolling`,
+    '0–1',
+    0,
+    1,
+    0.05,
+  ),
+  t(
+    LINES_SECTION,
+    style as unknown as Record<string, unknown>,
+    'maxAlpha',
+    `${name} opacity sliding`,
+    '0–1',
+    0,
+    1,
+    0.05,
+  ),
+];
 
 export const TUNABLES: Tunable[] = [
   t(
@@ -166,6 +207,8 @@ export const TUNABLES: Tunable[] = [
   t('Camera', CAMERA_CONFIG, 'maxViewShortSideM', 'Max view size', 'm', 20, 200, 1),
   t('Camera', CAMERA_CONFIG, 'lookAheadShare', 'Look ahead', 'share', 0, 0.9, 0.05),
   t('Camera', CAMERA_CONFIG, 'turnSmoothingSeconds', 'Turn smoothing', 's', 0.01, 1, 0.01),
+  ...lineTunables('Record line', MARKS_CONFIG.recordLine),
+  ...lineTunables('Own best line', MARKS_CONFIG.bestLine),
 ];
 
 /** Each tunable's standard value, read before any saved changes are applied. */
