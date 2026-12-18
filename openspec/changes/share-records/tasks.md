@@ -76,7 +76,7 @@
       `wrangler deploy` with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets;
       describe deploying and rolling back in README.md; verify the workflow file passes
       `npx prettier --check` and its steps match the README
-- [ ] 6.2 With the owner: create the Cloudflare API token and add both repository secrets; verify
+- [x] 6.2 With the owner: create the Cloudflare API token and add both repository secrets; verify
       `gh secret list` shows them
 - [ ] 6.3 Run the deploy workflow; verify it succeeds, the game loads at the workers.dev address
       with shared records, and the owner plays it on their iPhone
