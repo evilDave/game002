@@ -78,7 +78,7 @@
       `npx prettier --check` and its steps match the README
 - [x] 6.2 With the owner: create the Cloudflare API token and add both repository secrets; verify
       `gh secret list` shows them
-- [ ] 6.3 Run the deploy workflow; verify it succeeds, the game loads at the workers.dev address
+- [x] 6.3 Run the deploy workflow; verify it succeeds, the game loads at the workers.dev address
       with shared records, and the owner plays it on their iPhone
 
 ## 7. Whole-game check
