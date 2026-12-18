@@ -3,6 +3,7 @@ import { CAR_CONFIG } from './config/car';
 import { GATES_CONFIG } from './config/gates';
 import { MARKS_CONFIG } from './config/marks';
 import { RUN_CONFIG } from './config/run';
+import { SLIDE_TEST_CONFIG } from './config/slideTest';
 import { SURFACE_CONFIG } from './config/surfaces';
 import { TEXTS } from './config/texts';
 import { edgeArrow } from './hud/edgeArrow';
@@ -15,6 +16,7 @@ import type { GatesView } from './render/gatesView';
 import type { MarkLayer } from './render/markLayer';
 import type { RunEnding } from '../shared/protocol';
 import { lineAlpha, ownLineStyle, type LineStyle } from './rules/lines';
+import type { CarState } from './rules/car';
 import { newMarkRecorder, recordMarks, type MarkRecorder, type MarkSegment } from './rules/marks';
 import {
   countdownNumber,
@@ -23,8 +25,10 @@ import {
   stepRun,
   type RunSettings,
   type RunState,
+  type RunStep,
 } from './rules/run';
 import { endedRunLog } from './rules/runLog';
+import { slideTestCar, type SlideTest } from './rules/slideTest';
 import type { Track } from './rules/track';
 import type { BestRun, RecordStore } from './storage/records';
 import type { SharedRecords, SharedView } from './storage/sharedRecords';
@@ -70,6 +74,10 @@ export class Game {
   private recordLine: MarkSegment[] | null = null;
   /** True when the player's own best is the record, so their line is drawn as the record's. */
   private holdsRecord = false;
+  /** How the tyres used their grip in the last physics step, for the dev menu's readout. */
+  private axles: RunStep['axles'] = null;
+  /** True once the dev menu has thrown the car this run, so its time counts as a tuned car's. */
+  private thrown = false;
 
   constructor(private readonly parts: GameParts) {
     this.run = startRun(parts.track, this.settings());
@@ -127,6 +135,7 @@ export class Game {
     if (this.shared) void this.refreshShared();
     else this.scheduleSave(0);
     this.run = startRun(track, this.settings());
+    this.thrown = false;
     controls.startRun();
     this.recorder = newMarkRecorder();
     this.runSegments = [];
@@ -151,6 +160,25 @@ export class Game {
     hud.showBest(null);
     if (this.shared) this.showShared(await this.shared.refreshBoard());
     if (this.started) this.restart();
+  }
+
+  /** Dev menu: throws the car into a slide test. False if there is no such ground near it. */
+  throwCar(where: SlideTest['where']): boolean {
+    const car = slideTestCar(this.run.car, this.parts.track, CAR_CONFIG, {
+      where,
+      speedMps: SLIDE_TEST_CONFIG.speedMps,
+      slideAngleRad: (SLIDE_TEST_CONFIG.slideAngleDeg * Math.PI) / 180,
+    });
+    if (!car) return false;
+    this.run = { ...this.run, car };
+    this.thrown = true;
+    this.parts.camera.snap(car);
+    return true;
+  }
+
+  /** The car and how its tyres are using their grip, for the dev menu's readout. */
+  handling(): { car: CarState; axles: RunStep['axles'] } {
+    return { car: this.run.car, axles: this.axles };
   }
 
   /** Moves the game on by one frame of `frameSeconds`. */
@@ -216,6 +244,7 @@ export class Game {
     const wasFinished = this.run.phase === 'finished';
     const step = stepRun(this.run, input, track, this.settings(), dt);
     this.run = step.run;
+    this.axles = step.axles;
 
     const marks = recordMarks(this.recorder, step.wheels, {
       surfaces: SURFACE_CONFIG,
@@ -237,10 +266,11 @@ export class Game {
   }
 
   private finish(time: number): void {
-    const { hud, store, track, carTuned } = this.parts;
-    const tuned = carTuned();
+    const { hud, store, track } = this.parts;
+    const tuned = this.tuned();
     this.logRunEnded('finished');
-    // A tuned car's time is never a best, wherever records are kept (decision 23).
+    // A tuned car's time is never a best, wherever records are kept (decision 23), nor is a
+    // time with the car thrown by the dev menu.
     const newBest = !tuned && isNewBest(time, this.best?.timeSeconds ?? null);
     if (newBest) {
       const best = { timeSeconds: time, segments: this.runSegments };
@@ -261,8 +291,13 @@ export class Game {
   private logRunEnded(ending: RunEnding, pageClosing = false): void {
     const shared = this.shared;
     if (!shared) return;
-    const log = endedRunLog(this.run, ending, this.parts.carTuned());
+    const log = endedRunLog(this.run, ending, this.tuned());
     if (log) shared.client.logRun(shared.track, log, pageClosing);
+  }
+
+  /** True when the car is tuned, or was thrown by the dev menu this run. */
+  private tuned(): boolean {
+    return this.parts.carTuned() || this.thrown;
   }
 
   /** After a player's first finish, asks for their name once, unless they have chosen one. */

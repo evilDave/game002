@@ -12,6 +12,7 @@ import { TRACK_CONFIG } from './config/track';
 import { ADMIN_SESSION } from './dev/adminSignIn';
 import { DEV_MENU_ACCESS, DevGate } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
+import { HandlingReadout } from './dev/handlingReadout';
 import { isCarTuned } from './dev/tunables';
 import { LINES_SECTION } from './dev/tunables';
 import { Game } from './game';
@@ -127,11 +128,14 @@ hud.startScreen.addEventListener('click', () => {
 });
 
 // No dev menu where it is off; on the Cloudflare copy it is behind the admin password.
-if (DEV_MENU_ACCESS !== 'off') {
+const readout = DEV_MENU_ACCESS !== 'off' ? new HandlingReadout() : null;
+if (readout) {
   createDevMenu(
     hud.title,
     {
       clearRecords: () => game.clearRecords(),
+      throwCar: (where) => game.throwCar(where),
+      showReadout: (visible) => readout.show(visible),
       onTuned: (tunable) => {
         if (tunable.section === LINES_SECTION) game.redrawLines();
       },
@@ -146,6 +150,10 @@ if (DEV_MENU_ACCESS !== 'off') {
 
 engine.runRenderLoop(() => {
   game.frame(engine.getDeltaTime() / 1000);
+  if (readout) {
+    const { car, axles } = game.handling();
+    readout.update(car, axles);
+  }
   scene.render();
 });
 

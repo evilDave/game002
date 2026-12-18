@@ -21,8 +21,16 @@ export const CAR_CONFIG = {
   enginePowerW: 150000,
   /** Share of drive force sent to the front wheels, 0 (rear-wheel drive) to 1. */
   frontDriveShare: 0.4,
-  /** Traction control: the most of an axle's grip the engine may use, leaving the rest for cornering, 0 to 1. */
+  /** Traction control: the most of an axle's grip the engine may use while cornering at the limit, leaving the rest for cornering, 0 to 1. */
   tractionGripShare: 0.65,
+  /** Traction control: the most of an axle's grip the engine may use going straight, 0 to 1 (the share falls towards `tractionGripShare` as cornering uses the grip). */
+  straightTractionGripShare: 0.95,
+  /** The most of an axle's grip the engine may use in a full slide: the wheels spin and push the car, and swing its tail, 0 to 1. */
+  slideTractionGripShare: 1,
+  /** How far past its grip an axle is asked to go sideways before it counts as a full slide, as a multiple of its grip (traction control rises to `slideTractionGripShare` by then). */
+  fullSlideGripAsked: 15,
+  /** In a slide, the most sideways force the tyres are asked for, as a multiple of their grip, before it shares the grip with the drive and brakes. Lower leaves the pedals more effect in a slide. */
+  slideSideForceCap: 1,
   /** Pulling force in reverse, newtons. */
   reverseForceN: 3500,
   /** Fastest speed in reverse, metres per second. */
@@ -52,7 +60,9 @@ export const CAR_CONFIG = {
   /** Lowest forward speed used when working out slip angles, so they stay sane near a standstill, metres per second. */
   slipAngleMinSpeedMps: 3,
   /** Extra turning force from the steering while sliding, so a sliding car can still be steered, newton metres at full lock. */
-  slideSteerTorqueNm: 3500,
+  slideSteerTorqueNm: 4500,
+  /** Speed up to which the steering's turning force while sliding fades in from nothing, metres per second. */
+  slideSteerFadeSpeedMps: 5,
   /** Resistance to spinning while sliding, so a slide settles and the steering sets the rotation, newton metres per (radian per second). */
   slideYawDampingNmPerRadPerS: 1600,
   /** How far a fully locked or spinning wheel counts as sliding, metres per second of slip. */

@@ -6,12 +6,17 @@ import {
   loadDevSettings,
   saveDevSettings,
 } from './devSettings';
+import type { SlideTest } from '../rules/slideTest';
 import { STANDARD_VALUES, TUNABLES, type Tunable } from './tunables';
 
 /** Typed anywhere, shows or hides the Dev button. */
 const SECRET = 'dev';
 /** Quick taps on the title that do the same on touch screens. */
 const TITLE_TAPS = 5;
+/** Pressed while the Dev button is shown, throws the car into the last slide test again. */
+const REPEAT_SLIDE_KEY = 't';
+/** The tunables section the slide test's buttons go under. */
+const SLIDE_SECTION = 'Try a slide';
 
 export interface DevActions {
   /**
@@ -23,7 +28,17 @@ export interface DevActions {
   onOpenChange(open: boolean): void;
   /** A tunable was changed, for anything drawn from it that has to be drawn again. */
   onTuned(tunable: Tunable): void;
+  /** Throws the car into a slide test; false if there is no such ground near it. */
+  throwCar(where: SlideTest['where']): boolean;
+  /** Shows or hides the handling readout. */
+  showReadout(visible: boolean): void;
 }
+
+const SLIDE_BUTTONS: [SlideTest['where'], string][] = [
+  ['here', 'Here'],
+  ['grass', 'On grass'],
+  ['gravel', 'On gravel'],
+];
 
 /**
  * The hidden menu for testing and tuning. The gate says whether it may open: freely, or behind the
@@ -52,6 +67,7 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
     unlocked = true;
     applySavedDevSettings();
     listTunables();
+    actions.showReadout(settings.readout);
   };
   /** Typed `dev` or tapped the title: hides the button, or shows it once the gate opens. */
   const toggle = async () => {
@@ -81,11 +97,23 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
     });
   }
 
+  let lastThrow: SlideTest['where'] | null = null;
+  const throwCar = (where: SlideTest['where'], note?: HTMLElement) => {
+    lastThrow = where;
+    const thrown = actions.throwCar(where);
+    if (note) note.textContent = thrown ? '' : `No ${where} near the car`;
+    if (thrown) setOpen(false);
+  };
+
   let typed = '';
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof HTMLInputElement) return;
-    typed = (typed + event.key.toLowerCase()).slice(-SECRET.length);
+    const key = event.key.toLowerCase();
+    typed = (typed + key).slice(-SECRET.length);
     if (typed === SECRET) void toggle();
+    else if (key === REPEAT_SLIDE_KEY && unlocked && settings.visible && lastThrow) {
+      throwCar(lastThrow);
+    }
   });
   let taps: number[] = [];
   title.addEventListener('touchend', () => {
@@ -103,6 +131,7 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
       <button data-id="clear">Clear tyre marks and times</button>
       <button data-id="reset">Reset everything</button>
     </div>
+    <label class="dev-check"><input type="checkbox" data-id="readout"> Show the handling readout</label>
     <div data-id="tunables"></div>`;
   panel.addEventListener('keydown', (event) => event.stopPropagation());
   panel.querySelector('[data-id="close"]')!.addEventListener('click', () => setOpen(false));
@@ -122,6 +151,26 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
     location.reload();
   });
 
+  const readout = panel.querySelector<HTMLInputElement>('[data-id="readout"]')!;
+  readout.checked = settings.readout;
+  readout.addEventListener('change', () => {
+    settings.readout = readout.checked;
+    actions.showReadout(settings.readout);
+    saveDevSettings(settings);
+  });
+
+  const slideTest = document.createElement('div');
+  slideTest.innerHTML = `
+    <div class="dev-actions">${SLIDE_BUTTONS.map(([where, label]) => `<button data-where="${where}">${label}</button>`).join('')}</div>
+    <p class="dev-note">Throws the car at the speed and slide angle below: where it is, or beside the nearest road, going the way the road runs. Then press ${REPEAT_SLIDE_KEY.toUpperCase()} to throw it the same way again. A run with a throw in it sets no best.</p>
+    <p class="dev-note" data-id="slide-result"></p>`;
+  const slideResult = slideTest.querySelector<HTMLElement>('[data-id="slide-result"]')!;
+  for (const [where] of SLIDE_BUTTONS) {
+    slideTest
+      .querySelector(`[data-where="${where}"]`)!
+      .addEventListener('click', () => throwCar(where, slideResult));
+  }
+
   const list = panel.querySelector('[data-id="tunables"]')!;
   /** Lists the tunables with their values now, once the kept settings have gone in. */
   function listTunables(): void {
@@ -132,6 +181,7 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
         const heading = document.createElement('h3');
         heading.textContent = section;
         list.appendChild(heading);
+        if (section === SLIDE_SECTION) list.appendChild(slideTest);
       }
       const row = document.createElement('label');
       row.className = 'dev-row';

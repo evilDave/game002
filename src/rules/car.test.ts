@@ -150,6 +150,70 @@ describe('handling owner found wrong in play', () => {
   });
 });
 
+describe('handling agreed with the owner for #8', () => {
+  /** A car moving at the given forward and sideways speeds, heading east, not turning. */
+  const moving = (forwardSpeed: number, sideSpeed = 0): CarState => ({
+    ...carAtRest(0, 0, 0),
+    forwardSpeed,
+    sideSpeed,
+  });
+  /** Direction the car is travelling in, radians anticlockwise from east. */
+  const travel = (car: CarState) => car.heading + Math.atan2(car.sideSpeed, car.forwardSpeed);
+  /** How far the car goes before it stops, metres, giving up after 20 seconds. */
+  const stoppingDistance = (car: CarState, what: Partial<CarInput>, surface: Surface) => {
+    let state = car;
+    for (let i = 0; i < 20 / dt; i++) {
+      state = stepCar(state, input(what), on(surface), CAR_CONFIG, dt).car;
+      if (Math.hypot(state.forwardSpeed, state.sideSpeed) < 0.3) break;
+    }
+    return Math.hypot(state.x - car.x, state.y - car.y);
+  };
+  const angleBetween = (a: number, b: number) =>
+    Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+  it('pulls away briskly on tarmac', () => {
+    const car = drive(carAtRest(0, 0, 0), { accelerate: true }, 3, 'tarmac');
+    expect(car.forwardSpeed).toBeGreaterThanOrEqual(18);
+  });
+
+  it('pulls away on grass quickly enough to get back to the road', () => {
+    const car = drive(carAtRest(0, 0, 0), { accelerate: true }, 3, 'grass');
+    expect(car.forwardSpeed).toBeGreaterThanOrEqual(8);
+  });
+
+  it('tops out at about 15 m/s on grass', () => {
+    const car = drive(carAtRest(0, 0, 0), { accelerate: true }, 30, 'grass');
+    expect(car.forwardSpeed).toBeGreaterThan(13);
+    expect(car.forwardSpeed).toBeLessThan(17);
+  });
+
+  it('brakes to a stop on grass from 25 m/s within 35 m', () => {
+    expect(stoppingDistance(moving(25), { brake: true }, 'grass')).toBeLessThan(35);
+  });
+
+  it('still steers on grass at 20 m/s', () => {
+    const car = drive(moving(20), { accelerate: true, steer: 1 }, 1, 'grass');
+    expect(car.heading).toBeGreaterThanOrEqual(0.4);
+  });
+
+  // Sliding to the right: steering right turns the nose into the slide, steering left away from it.
+  for (const [steer, way, travelTurn] of [
+    [-1, 'into', 0.25],
+    [1, 'away from', 0.1],
+  ] as const) {
+    it(`turns a full sideways slide on grass with throttle and steering ${way} it`, () => {
+      const start = moving(0, -18);
+      const car = drive(start, { accelerate: true, steer }, 1, 'grass');
+      expect(angleBetween(car.heading, start.heading)).toBeGreaterThanOrEqual(0.5);
+      expect(angleBetween(travel(car), travel(start))).toBeGreaterThanOrEqual(travelTurn);
+    });
+  }
+
+  it('ends a full sideways slide on grass from 18 m/s within 20 m', () => {
+    expect(stoppingDistance(moving(0, -18), {}, 'grass')).toBeLessThan(20);
+  });
+});
+
 describe('wheelPositions', () => {
   it('puts the front wheels ahead and the left wheels to the left', () => {
     const [frontLeft, frontRight, rearLeft] = wheelPositions(

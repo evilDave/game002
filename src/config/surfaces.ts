@@ -8,6 +8,8 @@ export interface SurfaceSettings {
   rollingResistance: number;
   /** Extra drag that grows with speed, as in long grass or deep gravel, newtons per (metre per second). */
   dragNPerMps: number;
+  /** Drag on a tyre pushed sideways, ploughing through long grass or deep gravel, newtons per (metre per second) of sideways speed. */
+  sidewaysDragNPerMps: number;
   /** Opacity of a tyre mark laid while simply rolling, 0 to 1. */
   markBaseAlpha: number;
   /** Extra mark opacity per metre per second of sliding, per (metre per second). */
@@ -24,6 +26,7 @@ export const SURFACE_CONFIG: Record<Surface, SurfaceSettings> = {
     grip: 1.05,
     rollingResistance: 0.015,
     dragNPerMps: 0,
+    sidewaysDragNPerMps: 0,
     markBaseAlpha: 0.04,
     markAlphaPerSlipMps: 0.09,
     markMaxAlpha: 0.55,
@@ -33,6 +36,7 @@ export const SURFACE_CONFIG: Record<Surface, SurfaceSettings> = {
     grip: 0.7,
     rollingResistance: 0.06,
     dragNPerMps: 60,
+    sidewaysDragNPerMps: 240,
     markBaseAlpha: 0.1,
     markAlphaPerSlipMps: 0.06,
     markMaxAlpha: 0.45,
@@ -40,8 +44,9 @@ export const SURFACE_CONFIG: Record<Surface, SurfaceSettings> = {
   },
   grass: {
     grip: 0.5,
-    rollingResistance: 0.15,
-    dragNPerMps: 260,
+    rollingResistance: 0.07,
+    dragNPerMps: 320,
+    sidewaysDragNPerMps: 450,
     markBaseAlpha: 0.1,
     markAlphaPerSlipMps: 0.07,
     markMaxAlpha: 0.5,
