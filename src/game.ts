@@ -1,4 +1,6 @@
+import { CarSound } from './audio/carSound';
 import { CountdownBeep } from './audio/countdownBeep';
+import { AUDIO_CONFIG } from './config/audio';
 import { CAR_CONFIG } from './config/car';
 import { GATES_CONFIG } from './config/gates';
 import { MARKS_CONFIG } from './config/marks';
@@ -17,7 +19,8 @@ import type { GatesView } from './render/gatesView';
 import type { MarkLayer } from './render/markLayer';
 import type { RunEnding } from '../shared/protocol';
 import { lineAlpha, ownLineStyle, type LineStyle } from './rules/lines';
-import type { CarState } from './rules/car';
+import type { CarInput, CarState, WheelState } from './rules/car';
+import { engineAtIdle, soundMix, stepEngine, type EngineState } from './rules/carSound';
 import { newMarkRecorder, recordMarks, type MarkRecorder, type MarkSegment } from './rules/marks';
 import {
   countdownNumber,
@@ -47,7 +50,7 @@ export interface GameParts {
   /** Looking around the stage in the foyer. */
   look: LookControls;
   /** The page's sound, made or woken up on the player's first click, tap or key. */
-  audio: () => AudioContext;
+  audio: () => { context: AudioContext; destination: AudioNode };
   /** Every run's marks, built up over all runs. */
   allMarks: MarkLayer;
   /** The player's best run's marks, drawn apart. */
@@ -77,6 +80,11 @@ export class Game {
   private stepAccumulator = 0;
   private shownCountdown = 0;
   private beep: CountdownBeep | null = null;
+  private carSound: CarSound | null = null;
+  /** The imagined engine the car's sound follows (the handling has no gears). */
+  private engine: EngineState = engineAtIdle(AUDIO_CONFIG.engine);
+  /** The wheels after the last physics step, for the tyre sounds. */
+  private wheels: WheelState[] = [];
   private saveTimer: number | undefined;
   /** The records server's records for this track, or null when playing without the server. */
   private shared: SharedRecords | null = null;
@@ -157,7 +165,9 @@ export class Game {
   race(): void {
     if (this.mode === 'race' || this.namingOpen) return;
     const { hud, controls, carView, look } = this.parts;
-    this.beep ??= new CountdownBeep(this.parts.audio());
+    const sound = this.parts.audio();
+    this.beep ??= new CountdownBeep(sound.context, sound.destination);
+    this.carSound ??= new CarSound(sound.context, sound.destination);
     this.mode = 'race';
     look.enabled = false;
     hud.showFoyer(false);
@@ -289,6 +299,7 @@ export class Game {
       this.shownCountdown = number;
     }
 
+    this.playSound(input, dt);
     carView.update(this.run.car);
     if (racing) {
       camera.update(this.run.car, dt);
@@ -301,6 +312,30 @@ export class Game {
     hud.showTime(this.run.finishTime ?? this.run.elapsed);
     hud.showGates(this.run.nextGate, track.gates.length);
     this.showGateArrow();
+  }
+
+  /**
+   * The engine and tyres. The engine runs free in the countdown, where the throttle revs it, and
+   * settles to idle after the finish while the handbrake stops the car.
+   */
+  private playSound(input: CarInput, dt: number): void {
+    if (!this.carSound) return;
+    // The car is put away in the foyer, so it is silent there, and idles again for the next race.
+    if (this.mode !== 'race') {
+      this.carSound.silence();
+      this.engine = engineAtIdle(AUDIO_CONFIG.engine);
+      return;
+    }
+    const { car, phase } = this.run;
+    const throttle = phase === 'finished' ? false : car.reversing ? input.brake : input.accelerate;
+    this.engine = stepEngine(
+      this.engine,
+      { speedMps: car.forwardSpeed, throttle, inGear: phase === 'running' },
+      AUDIO_CONFIG.engine,
+      dt,
+    );
+    const speed = Math.hypot(car.forwardSpeed, car.sideSpeed);
+    this.carSound.play(soundMix(this.engine, throttle, speed, this.wheels, AUDIO_CONFIG));
   }
 
   /** Points to the next gate when it is off screen. */
@@ -329,6 +364,7 @@ export class Game {
     const step = stepRun(this.run, input, track, this.settings(), dt);
     this.run = step.run;
     this.axles = step.axles;
+    this.wheels = step.wheels;
 
     const marks = recordMarks(this.recorder, step.wheels, {
       surfaces: SURFACE_CONFIG,

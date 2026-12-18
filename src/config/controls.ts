@@ -25,5 +25,6 @@ export const CONTROLS_CONFIG = {
     down: ['ArrowDown'],
     zoomIn: ['Equal', 'NumpadAdd'],
     zoomOut: ['Minus', 'NumpadSubtract'],
+    mute: ['KeyM'],
   },
 };

@@ -628,3 +628,32 @@ body.touch .desktop-only {
     monospace;
   pointer-events: none;
 }
+
+/* The mute button: top right, left of the ↻ and ⌂ buttons on a touch screen. */
+.mute-button {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 25;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 50%;
+  background: rgba(20, 24, 20, 0.45);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+body.touch .mute-button {
+  right: 132px;
+  width: 48px;
+  height: 48px;
+  font-size: 22px;
+}
+
+/* On a touch screen the Dev button moves along, clear of the mute button too. */
+body.touch .dev-button {
+  right: 192px;
+}

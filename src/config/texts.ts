@@ -8,7 +8,7 @@ export const TEXTS = {
   controlsHelp: [
     'X accelerate · Z brake, hold to reverse',
     'Move the mouse or use ← → to steer · click to centre the steering',
-    'Space handbrake · R restart · Esc back to the foyer',
+    'Space handbrake · R restart · Esc back to the foyer · M sound on or off',
   ],
   touchHelp: [
     'Drag a thumb left and right on the left half to steer',
@@ -20,6 +20,10 @@ export const TEXTS = {
   handbrakeButton: 'Hand­brake',
   restartButton: '↻',
   foyerButton: '⌂',
+  /** The mute button, with sound on and off, and its tooltip. */
+  soundOn: '🔊',
+  soundOff: '🔇',
+  muteHelp: 'Sound on or off (M)',
   go: 'GO',
   time: 'Time',
   best: 'Best',
