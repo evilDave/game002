@@ -10,9 +10,10 @@ wins where the two differ.
 ## This game
 
 - Design: [docs/design.md](docs/design.md). Requirements already built are in `openspec/specs/`.
-- Deployed with shared records at https://game002.davidkclark.workers.dev, by hand from GitHub's
-  Actions tab ("Deploy to Cloudflare"); and with records in the browser at
-  https://evildave.github.io/game002/ on every push to `main`.
+- Released with shared records at https://game002.davidkclark.workers.dev, by hand from GitHub's
+  Actions tab ("Deploy to Cloudflare"), once merged work has been tried on the preview. The
+  preview, with records in the browser and the dev menu open, is at
+  https://evildave.github.io/game002/, deployed on every push to `main`.
 - Platforms: desktop, phones and tablets (iPad) from the start.
 - What to work on next is in [WORK-ORDER.md](WORK-ORDER.md), and the work itself is GitHub issues.
 
