@@ -1,4 +1,4 @@
-import { CAMERA_CONFIG } from '../config/camera';
+import { CAMERA_CONFIG, FOYER_CAMERA_CONFIG } from '../config/camera';
 import { CAR_CONFIG } from '../config/car';
 import { CONTROLS_CONFIG } from '../config/controls';
 import { MARKS_CONFIG } from '../config/marks';
@@ -270,6 +270,37 @@ export const TUNABLES: Tunable[] = [
   t('Camera', CAMERA_CONFIG, 'maxViewShortSideM', 'Max view size', 'm', 20, 200, 1),
   t('Camera', CAMERA_CONFIG, 'lookAheadShare', 'Look ahead', 'share', 0, 0.9, 0.05),
   t('Camera', CAMERA_CONFIG, 'turnSmoothingSeconds', 'Turn smoothing', 's', 0.01, 1, 0.01),
+  t('Foyer camera', FOYER_CAMERA_CONFIG, 'stageMarginM', 'Margin past the stage', 'm', 0, 100, 1),
+  t(
+    'Foyer camera',
+    FOYER_CAMERA_CONFIG,
+    'keyPanSharePerS',
+    'Arrow keys pan',
+    'view per s',
+    0.1,
+    3,
+    0.05,
+  ),
+  t(
+    'Foyer camera',
+    FOYER_CAMERA_CONFIG,
+    'keyZoomFactorPerS',
+    '+ and − zoom',
+    '× per s',
+    1.1,
+    10,
+    0.1,
+  ),
+  t(
+    'Foyer camera',
+    FOYER_CAMERA_CONFIG,
+    'wheelZoomPerPx',
+    'Wheel zoom',
+    'share per px',
+    0.0002,
+    0.01,
+    0.0002,
+  ),
   ...lineTunables('Record line', MARKS_CONFIG.recordLine),
   ...lineTunables('Own best line', MARKS_CONFIG.bestLine),
 ];

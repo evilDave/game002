@@ -26,15 +26,15 @@ claims.
 - **WHEN** a request carries its own `X-Visitor-Ip` header
 - **THEN** the server keeps the address Cloudflare reports, not the one claimed
 
-### Requirement: Heartbeat while racing
+### Requirement: Heartbeat while playing
 
-While a race is open and the page is visible, the game SHALL tell the server every 30 seconds that
+While the game is open, in the foyer or racing, and the page is visible, the game SHALL tell the server every 30 seconds that
 the player is still there, and on which track. A player heard from in the last 60 seconds SHALL
 count as playing now.
 
-#### Scenario: Racing
+#### Scenario: Playing
 
-- **WHEN** a player has left the start screen and the page is visible
+- **WHEN** a player has the game open and the page is visible
 - **THEN** the game sends a heartbeat at once and every 30 seconds after
 
 #### Scenario: Tab hidden
@@ -46,7 +46,7 @@ count as playing now.
 ### Requirement: Every run logged
 
 The game SHALL log each run that reached "go" once, when it ends: finished (with its time),
-restarted, or left (the page closed). The server SHALL keep, per run, the player, the track, when
+restarted, or left (for the foyer, or the page closed). The server SHALL keep, per run, the player, the track, when
 it started and ended by the server's clock, how it ended, the finish time for a finished run, the
 gates cleared, and whether the car was tuned.
 

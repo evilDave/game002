@@ -1,21 +1,25 @@
 /** Words shown to the player. */
 export const TEXTS = {
   title: 'game002',
-  startPrompt: 'Click or tap to start',
+  raceButton: 'Race',
+  raceKeyHint: 'or press Enter',
+  lookHelp: 'Drag or use the arrow keys to look around · wheel or + − to zoom · Esc hides this',
+  touchLookHelp: 'Drag to look around · pinch to zoom',
   controlsHelp: [
     'X accelerate · Z brake, hold to reverse',
     'Move the mouse or use ← → to steer · click to centre the steering',
-    'Space handbrake · R restart',
+    'Space handbrake · R restart · Esc back to the foyer',
   ],
   touchHelp: [
     'Drag a thumb left and right on the left half to steer',
     'Right side: accelerate, brake (hold to reverse) and handbrake',
-    '↻ restarts',
+    '↻ restarts · ⌂ back to the foyer',
   ],
   accelerateButton: 'Go',
   brakeButton: 'Brake',
   handbrakeButton: 'Hand­brake',
   restartButton: '↻',
+  foyerButton: '⌂',
   go: 'GO',
   time: 'Time',
   best: 'Best',
@@ -38,6 +42,8 @@ export const TEXTS = {
   nameCancel: 'Cancel',
   nameRefused: 'That name can’t be used: 1 to 20 characters, please.',
   nameFailed: 'Couldn’t reach the server. Try again in a moment.',
-  restartPrompt: 'Press R to go again',
-  touchRestartPrompt: 'Tap ↻ to go again',
+  /** The player's place on the leaderboard, shown at the finish. */
+  place: 'Leaderboard place',
+  restartPrompt: 'Enter for the foyer · R to go again',
+  touchRestartPrompt: 'Tap here for the foyer · ↻ to go again',
 };

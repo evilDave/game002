@@ -18,8 +18,9 @@ import { LINES_SECTION } from './dev/tunables';
 import { Game } from './game';
 import { Hud } from './hud/hud';
 import { Controls } from './input/controls';
-import { parseTrack } from './level/parseTrack';
+import { LookControls } from './input/lookControls';
 import { TRACKS } from './level/tracks';
+import { parseTrack } from './level/parseTrack';
 import { CarView } from './render/carView';
 import { FollowCamera } from './render/followCamera';
 import { GatesView } from './render/gatesView';
@@ -71,6 +72,18 @@ const recordMarks = new MarkLayer(scene, {
 const browserStore = new BrowserRecordStore();
 const hud = new Hud();
 const controls = new Controls(canvas);
+
+/** The page's sound. Browsers let it start only from a click, tap or key, so it waits for one. */
+let audio: AudioContext | null = null;
+function wakeAudio(): AudioContext {
+  audio ??= new AudioContext();
+  void audio.resume();
+  return audio;
+}
+for (const type of ['pointerdown', 'keydown']) {
+  window.addEventListener(type, () => wakeAudio(), { once: true, capture: true });
+}
+
 const game = new Game({
   track,
   hud,
@@ -78,6 +91,8 @@ const game = new Game({
   carView: new CarView(scene),
   gatesView: new GatesView(scene, track),
   camera: new FollowCamera(scene, engine),
+  look: new LookControls(canvas, track),
+  audio: wakeAudio,
   allMarks,
   bestMarks,
   recordMarks,
@@ -117,16 +132,6 @@ async function sendBrowserBestOnce(client: ServerClient): Promise<void> {
   localStorage.setItem(sentKey, '1');
 }
 
-let audio: AudioContext | null = null;
-hud.startScreen.addEventListener('click', () => {
-  audio ??= new AudioContext();
-  void audio.resume();
-  hud.startScreen.classList.add('hidden');
-  controls.active = true;
-  controls.lockPointer();
-  game.begin(audio);
-});
-
 // No dev menu where it is off; on the Cloudflare copy it is behind the admin password.
 const readout = DEV_MENU_ACCESS !== 'off' ? new HandlingReadout() : null;
 if (readout) {
@@ -140,8 +145,8 @@ if (readout) {
         if (tunable.section === LINES_SECTION) game.redrawLines();
       },
       onOpenChange: (open) => {
-        controls.active = !open && hud.startScreen.classList.contains('hidden');
-        if (open) document.exitPointerLock?.();
+        controls.active = !open && game.racing;
+        if (open) controls.freePointer();
       },
     },
     new DevGate(DEV_MENU_ACCESS, ADMIN_SESSION),

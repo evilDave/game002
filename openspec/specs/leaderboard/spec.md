@@ -41,8 +41,9 @@ map.
 
 ### Requirement: Leaderboard shown
 
-The start screen and the finish screen SHALL show the track's top 10 best times with their
-players' names, fastest first, and the player's own place and time when they have one. The
+The foyer SHALL show the track's top 10 best times with their players' names, fastest first,
+and the player's own place and time when they have one. The finish message SHALL show the
+player's place. The
 player's own entry SHALL be marked as theirs. Equal times SHALL rank by who set the time first.
 
 #### Scenario: Player outside the top 10

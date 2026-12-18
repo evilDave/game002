@@ -15,6 +15,15 @@ export const CONTROLS_CONFIG = {
     left: ['ArrowLeft'],
     right: ['ArrowRight'],
     handbrake: ['Space'],
-    restart: ['KeyR', 'Enter'],
+    restart: ['KeyR'],
+    /** In a race, back to the foyer. */
+    foyer: ['Escape'],
+    /** In the foyer, start a race; after the finish, back to the foyer. */
+    done: ['Enter', 'Space'],
+    /** In the foyer, the arrow keys pan (with left and right above), and these zoom. */
+    up: ['ArrowUp'],
+    down: ['ArrowDown'],
+    zoomIn: ['Equal', 'NumpadAdd'],
+    zoomOut: ['Minus', 'NumpadSubtract'],
   },
 };

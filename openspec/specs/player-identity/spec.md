@@ -46,7 +46,7 @@ name SHALL leave the suggested name in use.
 
 ### Requirement: Name changed at any time
 
-The start screen and the finish screen SHALL each offer a way to change the player's name. A new
+The foyer SHALL offer a way to change the player's name. A new
 name SHALL show on every leaderboard entry of that player, on every track.
 
 #### Scenario: Rename

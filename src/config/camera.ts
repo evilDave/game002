@@ -15,3 +15,18 @@ export const CAMERA_CONFIG = {
   /** Camera height above the ground, metres. */
   heightM: 100,
 };
+
+/**
+ * The foyer's camera: it opens on the race's view of the start line, the closest it goes, and the
+ * player pans and zooms out from there over the stage.
+ */
+export const FOYER_CAMERA_CONFIG = {
+  /** Ground beyond the stage's edges that may still be shown, metres. */
+  stageMarginM: 10,
+  /** How fast the arrow keys pan, as a share of the ground across the shorter side per second. */
+  keyPanSharePerS: 0.8,
+  /** How fast + and − zoom: the ground shown grows or shrinks by this factor each second. */
+  keyZoomFactorPerS: 2.5,
+  /** How much one pixel of mouse-wheel scrolling zooms, as a share of the ground shown. */
+  wheelZoomPerPx: 0.002,
+};
