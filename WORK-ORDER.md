@@ -25,9 +25,16 @@ The markers on each line:
 
 ## Ready for an agent
 
-1. #1 Run each checkout's records server on its own port · agent · until it is done, two checkouts running the game at once share one records server, so it comes before anything else that is tried in the browser.
-2. #3 Engine and tyre sounds · decide first · small and self-contained; touches the game side only.
-3. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
+The first play-test's five come first, as the owner asked.
+
+1. #5 Start in a foyer between races · decide first · the biggest change to how the game is met; reworks the start screen, the finish and the camera. Touches `src/game.ts`, `src/hud/`, the camera and `src/input/`.
+2. #6 Dim the highlighted lines · agent · small and self-contained: mark colours in config, the HUD's colours, and decisions 10 and 16.
+3. #7 Start every run with the steering straight · agent · a bug, small. Touches `src/input/controls.ts` and the start of a run in `src/game.ts`, as #5 does: run it alongside #5 if the owner wants both at once, and whichever merges second rebases.
+4. #8 Tune the handling · agent · tuned with the owner over several rounds. Touches the car's rules and config and the dev menu, nothing else here.
+5. #9 Admin page behind a password · decide first · decisions, then an OpenSpec change. Mostly the server; its game-side part (visits, runs, who is online) touches `src/game.ts`, so it rebases after #5. Ends with a human step: the owner sets the password secret and deploys.
+6. #1 Run each checkout's records server on its own port · agent · until it is done, two checkouts running the game at once share one records server, so the second checkout's game talks to the first's. That matters most for #9, which changes the server. Small, and touches only `vite.config.ts`, so it can run alongside any of the above.
+7. #3 Engine and tyre sounds · decide first · small and self-contained; touches the game side only.
+8. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
 
 ## Decisions waiting on a person
 
