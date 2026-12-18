@@ -32,9 +32,9 @@ export const CAR_CONFIG = {
   /** In a slide, the most sideways force the tyres are asked for, as a multiple of their grip, before it shares the grip with the drive and brakes. Lower leaves the pedals more effect in a slide. */
   slideSideForceCap: 1,
   /** Pulling force in reverse, newtons. */
-  reverseForceN: 3500,
+  reverseForceN: 5500,
   /** Fastest speed in reverse, metres per second. */
-  maxReverseSpeedMps: 8,
+  maxReverseSpeedMps: 14,
 
   /** Total force of the foot brake, newtons. */
   brakeForceN: 15000,
@@ -51,7 +51,7 @@ export const CAR_CONFIG = {
   /** Below this speed the car counts as stopped, metres per second. */
   stopSpeedMps: 0.5,
   /** How long the brake must be held with the car stopped before it drives backwards, seconds. */
-  reverseDelaySeconds: 0.25,
+  reverseDelaySeconds: 0.1,
 
   /** Front tyres' sideways force per radian of slip angle, newtons per radian. */
   frontCorneringStiffnessNPerRad: 90000,
