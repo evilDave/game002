@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { AUDIO_CONFIG } from '../config/audio';
 import { CAMERA_CONFIG } from '../config/camera';
 import { CAR_CONFIG } from '../config/car';
 import { CONTROLS_CONFIG } from '../config/controls';
@@ -27,6 +28,12 @@ describe('isCarTuned', () => {
   it('is false when only camera or controls settings are changed', () => {
     CAMERA_CONFIG.viewShortSideM += 1;
     CONTROLS_CONFIG.mouseSteerPerPx += 0.0001;
+    expect(isCarTuned()).toBe(false);
+  });
+
+  it('is false when only sound settings are changed', () => {
+    AUDIO_CONFIG.engine.volume += 0.1;
+    AUDIO_CONFIG.engine.gearTopSpeedsMps[0] += 1;
     expect(isCarTuned()).toBe(false);
   });
 });

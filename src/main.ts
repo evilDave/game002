@@ -14,10 +14,12 @@ import { DEV_MENU_ACCESS, DevGate } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
 import { devTrack } from './dev/devTrack';
 import { HandlingReadout } from './dev/handlingReadout';
+import { SoundOut } from './audio/soundOut';
 import { isCarTuned } from './dev/tunables';
 import { LINES_SECTION } from './dev/tunables';
 import { Game } from './game';
 import { Hud } from './hud/hud';
+import { createMuteButton } from './hud/muteButton';
 import { Controls } from './input/controls';
 import { LookControls } from './input/lookControls';
 import { parseTrack } from './level/parseTrack';
@@ -74,15 +76,15 @@ const browserStore = new BrowserRecordStore();
 const hud = new Hud();
 const controls = new Controls(canvas);
 
-/** The page's sound. Browsers let it start only from a click, tap or key, so it waits for one. */
-let audio: AudioContext | null = null;
-function wakeAudio(): AudioContext {
-  audio ??= new AudioContext();
-  void audio.resume();
-  return audio;
-}
+/**
+ * The page's sound, and its mute. Browsers let sound start only from a click, tap or key, so it
+ * waits for one.
+ */
+const sound = new SoundOut();
+createMuteButton(sound);
+controls.onMute = () => (sound.muted = !sound.muted);
 for (const type of ['pointerdown', 'keydown']) {
-  window.addEventListener(type, () => wakeAudio(), { once: true, capture: true });
+  window.addEventListener(type, () => sound.start(), { once: true, capture: true });
 }
 
 const game = new Game({
@@ -93,7 +95,7 @@ const game = new Game({
   gatesView: new GatesView(scene, track),
   camera: new FollowCamera(scene, engine),
   look: new LookControls(canvas, track),
-  audio: wakeAudio,
+  audio: () => sound.start(),
   allMarks,
   bestMarks,
   recordMarks,
@@ -156,6 +158,7 @@ if (readout) {
 
 engine.runRenderLoop(() => {
   game.frame(engine.getDeltaTime() / 1000);
+  sound.update();
   if (readout) {
     const { car, axles } = game.handling();
     readout.update(car, axles);

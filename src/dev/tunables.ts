@@ -1,3 +1,4 @@
+import { AUDIO_CONFIG } from '../config/audio';
 import { CAMERA_CONFIG, FOYER_CAMERA_CONFIG } from '../config/camera';
 import { CAR_CONFIG } from '../config/car';
 import { CONTROLS_CONFIG } from '../config/controls';
@@ -68,6 +69,80 @@ const lineTunables = (name: string, style: LineStyle): Tunable[] => [
     0.05,
   ),
 ];
+
+/** The dev menu's Sound section: loudness, pitch and character of the engine and tyres. */
+function soundTunables(): Tunable[] {
+  const S = 'Sound';
+  const a = AUDIO_CONFIG as unknown as Record<string, unknown>;
+  const engine = AUDIO_CONFIG.engine as unknown as Record<string, unknown>;
+  const squeal = AUDIO_CONFIG.squeal as unknown as Record<string, unknown>;
+  const gravel = AUDIO_CONFIG.gravel as unknown as Record<string, unknown>;
+  const grass = AUDIO_CONFIG.grass as unknown as Record<string, unknown>;
+  return [
+    t(S, a, 'masterVolume', 'Overall volume', '0–1', 0, 1, 0.05),
+    t(S, a, 'beepVolume', 'Countdown beeps volume', '0–1', 0, 1, 0.01),
+    t(S, engine, 'volume', 'Engine volume', '0–1', 0, 1, 0.01),
+    t(S, engine, 'idleVolumeShare', 'Engine volume at idle', 'share', 0, 1, 0.05),
+    t(S, engine, 'offThrottleVolumeShare', 'Engine volume off throttle', 'share', 0, 1, 0.05),
+    t(S, engine, 'idleRpm', 'Engine idle', 'rpm', 400, 2000, 50),
+    t(S, engine, 'redlineRpm', 'Engine red line', 'rpm', 4000, 10000, 100),
+    t(S, engine, 'freeRevRpm', 'Engine revs, no gear in', 'rpm', 1000, 10000, 100),
+    t(S, engine, 'pullAwayRpm', 'Engine pulling away', 'rpm', 1000, 6000, 100),
+    ...AUDIO_CONFIG.engine.gearTopSpeedsMps.map((_, i) =>
+      t(
+        S,
+        AUDIO_CONFIG.engine.gearTopSpeedsMps as unknown as Record<string, unknown>,
+        String(i),
+        `Gear ${i + 1} speed at red line`,
+        'm/s',
+        3,
+        100,
+        0.5,
+      ),
+    ),
+    t(S, engine, 'shiftUpRpm', 'Change up at', 'rpm', 3000, 10000, 100),
+    t(S, engine, 'shiftDownRpm', 'Change down at', 'rpm', 1000, 6000, 100),
+    t(S, engine, 'riseRpmPerS', 'Engine rev rise', 'rpm/s', 1000, 40000, 500),
+    t(S, engine, 'fallRpmPerS', 'Engine rev fall in gear', 'rpm/s', 1000, 40000, 500),
+    t(S, engine, 'neutralFallRpmPerS', 'Engine rev fall, no gear in', 'rpm/s', 500, 20000, 500),
+    t(S, engine, 'pulsesPerRev', 'Engine pitch per rev', 'pulses', 0.5, 6, 0.1),
+    t(S, engine, 'filterIdleHz', 'Engine brightness at idle', 'Hz', 50, 2000, 10),
+    t(S, engine, 'filterRedlineHz', 'Engine brightness at red line', 'Hz', 300, 8000, 50),
+    t(S, engine, 'offThrottleFilterShare', 'Engine brightness off throttle', 'share', 0.1, 1, 0.05),
+    t(S, engine, 'filterQ', 'Engine ring', 'Q', 0.1, 20, 0.1),
+    t(S, engine, 'detuneRatio', 'Engine second note', 'pitch ratio', 1, 1.05, 0.001),
+    t(S, engine, 'secondNoteShare', 'Engine second note volume', 'share', 0, 2, 0.05),
+    t(S, engine, 'fundamentalShare', 'Engine pure low note', 'share', 0, 3, 0.05),
+    t(S, engine, 'subOctaveShare', 'Engine octave below', 'share', 0, 3, 0.05),
+    t(S, squeal, 'volume', 'Squeal volume', '0–1', 0, 1, 0.01),
+    t(S, squeal, 'startSlipMps', 'Squeal starts at slip', 'm/s', 0, 10, 0.1),
+    t(S, squeal, 'fullSlipMps', 'Squeal loudest at slip', 'm/s', 0.5, 20, 0.1),
+    t(S, squeal, 'startHz', 'Squeal pitch, starting', 'Hz', 200, 4000, 10),
+    t(S, squeal, 'fullHz', 'Squeal pitch, loudest', 'Hz', 200, 4000, 10),
+    t(S, squeal, 'noiseShare', 'Squeal noise', 'share', 0, 10, 0.1),
+    t(S, squeal, 'noiseQ', 'Squeal noise band narrowness', 'Q', 0.5, 40, 0.5),
+    t(S, squeal, 'toneShare', 'Squeal note', 'share', 0, 2, 0.05),
+    t(S, squeal, 'secondToneRatio', 'Squeal second note pitch', 'ratio', 1, 3, 0.01),
+    t(S, squeal, 'secondToneShare', 'Squeal second note', 'share', 0, 2, 0.05),
+    t(S, squeal, 'jitterShare', 'Squeal pitch shake', 'share of pitch', 0, 0.2, 0.005),
+    t(S, squeal, 'roughness', 'Squeal rasp', '0–1', 0, 1, 0.05),
+    t(S, squeal, 'roughnessHz', 'Squeal rasp speed', 'Hz', 1, 200, 1),
+    t(S, gravel, 'rollVolume', 'Gravel volume rolling', '0–1', 0, 1, 0.01),
+    t(S, gravel, 'slideVolume', 'Gravel volume sliding', '0–1', 0, 1, 0.01),
+    t(S, gravel, 'fullSpeedMps', 'Gravel loudest at speed', 'm/s', 1, 60, 1),
+    t(S, gravel, 'fullSlipMps', 'Gravel loudest at slip', 'm/s', 0.5, 20, 0.5),
+    t(S, gravel, 'baseRate', 'Gravel crunch speed, standing', 'share', 0.1, 3, 0.05),
+    t(S, gravel, 'ratePerMps', 'Gravel crunch speed per m/s', 'share per m/s', 0, 0.2, 0.005),
+    t(S, gravel, 'bandHz', 'Gravel pitch', 'Hz', 200, 8000, 50),
+    t(S, gravel, 'bandQ', 'Gravel band narrowness', 'Q', 0.1, 10, 0.1),
+    t(S, grass, 'rollVolume', 'Grass volume rolling', '0–1', 0, 1, 0.01),
+    t(S, grass, 'slideVolume', 'Grass volume sliding', '0–1', 0, 1, 0.01),
+    t(S, grass, 'fullSpeedMps', 'Grass loudest at speed', 'm/s', 1, 60, 1),
+    t(S, grass, 'fullSlipMps', 'Grass loudest at slip', 'm/s', 0.5, 20, 0.5),
+    t(S, grass, 'filterHz', 'Grass brightness, standing', 'Hz', 50, 4000, 10),
+    t(S, grass, 'filterHzPerMps', 'Grass brightness per m/s', 'Hz per m/s', 0, 200, 1),
+  ];
+}
 
 const surface = (name: keyof typeof SURFACE_CONFIG) =>
   SURFACE_CONFIG[name] as unknown as Record<string, unknown>;
@@ -303,6 +378,7 @@ export const TUNABLES: Tunable[] = [
   ),
   ...lineTunables('Record line', MARKS_CONFIG.recordLine),
   ...lineTunables('Own best line', MARKS_CONFIG.bestLine),
+  ...soundTunables(),
 ];
 
 /** Each tunable's standard value, read before any saved changes are applied. */

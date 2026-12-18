@@ -28,6 +28,8 @@ export class Controls {
   onPointerFreed: () => void = () => {};
   /** True while the game itself is letting go of the pointer, so that is not taken for Escape. */
   private freeing = false;
+  /** Called when the mute key is pressed. */
+  onMute: () => void = () => {};
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.touch.onRestart = () => this.onRestart();
@@ -38,6 +40,7 @@ export class Controls {
       if (this.is('restart', event.code)) this.onRestart();
       if (this.is('foyer', event.code)) this.onFoyer();
       if (this.is('done', event.code)) this.onDone();
+      if (this.is('mute', event.code)) this.onMute();
       if (Object.values(CONTROLS_CONFIG.keys).flat().includes(event.code)) event.preventDefault();
       this.held.add(event.code);
     });
