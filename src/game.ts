@@ -14,6 +14,7 @@ import type { FollowCamera } from './render/followCamera';
 import type { GatesView } from './render/gatesView';
 import type { MarkLayer } from './render/markLayer';
 import type { RunEnding } from '../shared/protocol';
+import { lineAlpha, ownLineStyle, type LineStyle } from './rules/lines';
 import { newMarkRecorder, recordMarks, type MarkRecorder, type MarkSegment } from './rules/marks';
 import {
   countdownNumber,
@@ -65,6 +66,10 @@ export class Game {
   /** The records server's records for this track, or null when playing without the server. */
   private shared: SharedRecords | null = null;
   private namingOpen = false;
+  /** The record run's line, when someone else holds the record. */
+  private recordLine: MarkSegment[] | null = null;
+  /** True when the player's own best is the record, so their line is drawn as the record's. */
+  private holdsRecord = false;
 
   constructor(private readonly parts: GameParts) {
     this.run = startRun(parts.track, this.settings());
@@ -140,6 +145,8 @@ export class Game {
     bestMarks.clear();
     recordMarks.clear();
     this.best = null;
+    this.recordLine = null;
+    this.holdsRecord = false;
     hud.showBest(null);
     if (this.shared) this.showShared(await this.shared.refreshBoard());
     if (this.started) this.restart();
@@ -319,33 +326,49 @@ export class Game {
   private showShared(view: Partial<SharedView>): void {
     const { allMarks, hud } = this.parts;
     for (const tile of view.tiles ?? []) allMarks.setTile(tile.index, tile.pixels);
-    if (view.board) hud.showBoard(view.board);
-    if (view.recordLine !== undefined) this.setRecordLine(view.recordLine);
-  }
-
-  /** Draws the record run's line in its own colour, or clears it (null). */
-  private setRecordLine(segments: MarkSegment[] | null): void {
-    const { recordMarks } = this.parts;
-    recordMarks.clear();
-    for (const segment of segments ?? []) {
-      recordMarks.draw(segment, MARKS_CONFIG.recordColour, this.lineAlpha(segment));
+    if (view.board) {
+      hud.showBoard(view.board);
+      const holdsRecord = view.board.top[0]?.you ?? false;
+      if (holdsRecord !== this.holdsRecord) {
+        this.holdsRecord = holdsRecord;
+        this.drawBest();
+      }
+    }
+    if (view.recordLine !== undefined) {
+      this.recordLine = view.recordLine;
+      this.drawRecordLine();
     }
   }
 
-  /** How strongly a best or record line is drawn: firmer than tyre marks, darker where it slid. */
-  private lineAlpha(segment: MarkSegment): number {
-    const m = MARKS_CONFIG;
-    const strength = segment.alpha / SURFACE_CONFIG[segment.surface].markMaxAlpha;
-    return m.bestBaseAlpha + (m.bestMaxAlpha - m.bestBaseAlpha) * Math.min(1, strength);
+  /** Draws the record and best lines again, after their colours or opacities are tuned. */
+  redrawLines(): void {
+    this.drawRecordLine();
+    this.drawBest();
+  }
+
+  /** Draws the record run's line, or clears it when there is none. */
+  private drawRecordLine(): void {
+    this.drawLine(this.parts.recordMarks, this.recordLine, MARKS_CONFIG.recordLine);
   }
 
   private setBest(best: BestRun | null): void {
-    const { bestMarks } = this.parts;
-    const m = MARKS_CONFIG;
     this.best = best;
-    bestMarks.clear();
-    for (const segment of best?.segments ?? []) {
-      bestMarks.draw(segment, m.bestColour, this.lineAlpha(segment));
+    this.drawBest();
+  }
+
+  /** Draws the player's own best line: in the record's style when it is the record. */
+  private drawBest(): void {
+    const style = ownLineStyle(this.holdsRecord, {
+      record: MARKS_CONFIG.recordLine,
+      best: MARKS_CONFIG.bestLine,
+    });
+    this.drawLine(this.parts.bestMarks, this.best?.segments ?? null, style);
+  }
+
+  private drawLine(layer: MarkLayer, segments: MarkSegment[] | null, style: LineStyle): void {
+    layer.clear();
+    for (const segment of segments ?? []) {
+      layer.draw(segment, style.colour, lineAlpha(style, segment, SURFACE_CONFIG));
     }
   }
 

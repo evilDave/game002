@@ -53,11 +53,13 @@ body {
 }
 
 .hud-row.best b {
-  color: #ffb21e;
+  /* The silvery blue of the player's own best line. */
+  color: #a0b9eb;
 }
 
 .hud-row.record b {
-  color: #5ac8ff;
+  /* The gold of the record line. */
+  color: #ffcd46;
 }
 
 .hud-record-holder {
@@ -97,7 +99,7 @@ body {
 }
 
 .board tr.you {
-  color: #ffb21e;
+  color: #a0b9eb;
   font-weight: 700;
 }
 

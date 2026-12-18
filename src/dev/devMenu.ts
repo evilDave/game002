@@ -6,7 +6,7 @@ import {
   loadDevSettings,
   saveDevSettings,
 } from './devSettings';
-import { STANDARD_VALUES, TUNABLES } from './tunables';
+import { STANDARD_VALUES, TUNABLES, type Tunable } from './tunables';
 
 /** Typed anywhere, shows or hides the Dev button. */
 const SECRET = 'dev';
@@ -21,6 +21,8 @@ export interface DevActions {
   clearRecords(): Promise<void>;
   /** The menu opened or closed. */
   onOpenChange(open: boolean): void;
+  /** A tunable was changed, for anything drawn from it that has to be drawn again. */
+  onTuned(tunable: Tunable): void;
 }
 
 /**
@@ -150,6 +152,7 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
         else settings.values[tunable.id] = n;
         row.classList.toggle('changed', n !== standard);
         saveDevSettings(settings);
+        actions.onTuned(tunable);
       };
       slider.addEventListener('input', () => apply(slider.value));
       box.addEventListener('change', () => apply(box.value));

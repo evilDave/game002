@@ -13,6 +13,7 @@ import { ADMIN_SESSION } from './dev/adminSignIn';
 import { DEV_MENU_ACCESS, DevGate } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
 import { isCarTuned } from './dev/tunables';
+import { LINES_SECTION } from './dev/tunables';
 import { Game } from './game';
 import { Hud } from './hud/hud';
 import { Controls } from './input/controls';
@@ -54,14 +55,15 @@ const allMarks = new MarkLayer(scene, {
   name: 'all-marks',
   heightAboveGroundM: 0.02,
 });
-const recordMarks = new MarkLayer(scene, {
-  ...layerOptions,
-  name: 'record-marks',
-  heightAboveGroundM: 0.03,
-});
+// The player's own best goes under the record's line, which is the brighter of the two.
 const bestMarks = new MarkLayer(scene, {
   ...layerOptions,
   name: 'best-marks',
+  heightAboveGroundM: 0.03,
+});
+const recordMarks = new MarkLayer(scene, {
+  ...layerOptions,
+  name: 'record-marks',
   heightAboveGroundM: 0.04,
 });
 
@@ -130,6 +132,9 @@ if (DEV_MENU_ACCESS !== 'off') {
     hud.title,
     {
       clearRecords: () => game.clearRecords(),
+      onTuned: (tunable) => {
+        if (tunable.section === LINES_SECTION) game.redrawLines();
+      },
       onOpenChange: (open) => {
         controls.active = !open && hud.startScreen.classList.contains('hidden');
         if (open) document.exitPointerLock?.();
