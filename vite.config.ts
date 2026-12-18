@@ -2,7 +2,13 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { firstFreePort } from './scripts/devPorts.ts';
+import { tailnetHost } from './scripts/tailnet.ts';
 
+/**
+ * The first port to try for the game's dev server (Vite's own default). Each checkout takes the
+ * first free one from here upwards, as for the records server.
+ */
+const GAME_FIRST_PORT = 5173;
 /**
  * The first port to try for the local records server (`wrangler dev`) while developing. Each
  * checkout of the repo takes the first free one from here upwards, so several can run at once.
@@ -27,11 +33,17 @@ const PAGES_TARGET = 'pages';
  * Runs the records server locally (Cloudflare's `wrangler dev`) alongside the Vite dev server, so
  * `npm start` gives the whole game, shared records included, at one address. The server gets the
  * first free port from 8788, so each checkout's game reaches its own server and not another's.
+ *
+ * The game is served on every network address, not only this machine's, so a phone on the same
+ * tailnet can play it: `npm start` prints a link by this machine's Tailscale name. The records
+ * server stays on this machine; the phone reaches it through the game's address (`/api`).
  */
 function localRecordsServer(): Plugin {
   let server: ChildProcess | undefined;
   let serverPort = LOCAL_SERVER_FIRST_PORT;
   let inspectorPort = LOCAL_INSPECTOR_FIRST_PORT;
+  let gamePort = GAME_FIRST_PORT;
+  let tailnet: string | null = null;
   const stop = () => {
     server?.kill('SIGINT');
     server = undefined;
@@ -43,8 +55,19 @@ function localRecordsServer(): Plugin {
     async config() {
       serverPort = await firstFreePort(LOCAL_SERVER_FIRST_PORT);
       inspectorPort = await firstFreePort(LOCAL_INSPECTOR_FIRST_PORT, { taken: [serverPort] });
+      // Chosen here rather than by Vite, whose own check misses a server on another checkout
+      // listening only on localhost when this one listens on every address.
+      gamePort = await firstFreePort(GAME_FIRST_PORT, { taken: [serverPort, inspectorPort] });
+      tailnet = tailnetHost();
       return {
-        server: { proxy: { [SERVER_PATH]: { target: `http://localhost:${serverPort}` } } },
+        server: {
+          host: true,
+          port: gamePort,
+          strictPort: true,
+          // Vite refuses requests addressed to a name it does not know.
+          allowedHosts: tailnet ? [tailnet] : [],
+          proxy: { [SERVER_PATH]: { target: `http://localhost:${serverPort}` } },
+        },
       };
     },
     configureServer(vite) {
@@ -75,13 +98,16 @@ function localRecordsServer(): Plugin {
           vite.config.logger.error(`Records server stopped (exit code ${code}).`);
         }
       });
-      // One line under Vite's own addresses, saying where this checkout's game and server are.
+      // Under Vite's own addresses, where this checkout's game and server are, and the game's
+      // link for a phone on the tailnet.
       const printUrls = vite.printUrls.bind(vite);
       vite.printUrls = () => {
         printUrls();
-        const game = vite.resolvedUrls?.local[0] ?? '(see above)';
+        const game = `http://localhost:${gamePort}/`;
+        const phone = tailnet ? `http://${tailnet}:${gamePort}/` : '(Tailscale is not running)';
         vite.config.logger.info(
-          `  Game: ${game}  Records server: http://localhost:${serverPort}/ (inspector port ${inspectorPort})`,
+          `  Game: ${game}  Records server: http://localhost:${serverPort}/ (inspector port ${inspectorPort})\n` +
+            `  Game through Tailscale, for a phone: ${phone}`,
         );
       };
       vite.httpServer?.on('close', stop);
