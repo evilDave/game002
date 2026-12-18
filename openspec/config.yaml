@@ -2,7 +2,8 @@ schema: spec-driven
 skillsScope: project
 
 # Project context: constraints for every artifact and workflow that agents cannot read from the
-# code. General project rules are in CLAUDE.md and the game method it imports.
+# code. General project rules are in AGENTS.md (which CLAUDE.md imports) and the game method it
+# imports.
 context: |
   Tests run with Vitest (npm test) and are written first wherever the code can be tested: rules,
   shared code and the server's logic are plain TypeScript with no engine or Cloudflare imports.
@@ -10,14 +11,21 @@ context: |
   browser on the local dev server).
   docs/design.md is the living design document. Specs here hold requirements; docs/design.md
   holds the decisions that are built, in plain language, with their reasons.
+  Every change is for one GitHub issue, worked by one worker in its own worktree (AGENTS.md, "How
+  we work").
+
+rules:
+  proposal:
+    - Open with `Issue: #<n>`, naming the GitHub issue the change is for.
 
 operations:
   apply:
     guidance:
-      - Before starting, read CLAUDE.md and docs/design.md as well as the change's own files.
-      - Tick a task's box in the same commit as its work, and commit at the end of each coherent
-        piece of work, with lint, typecheck, format:check and tests passing. Never push; the
-        owner asks for pushes.
+      - Before starting, read AGENTS.md and docs/design.md as well as the change's own files.
+      - Tick a task's box as its work is done, and leave the work uncommitted for the owner to
+        try. When the owner says to ship, commit it (one commit per idea, each task's tick with
+        its work) with lint, typecheck, format:check and tests passing, and push only this
+        worker's feature branch. Never push main.
       - If building shows that a decision in design.md or a requirement in the specs is wrong or
         incomplete, stop and ask the owner, then update design.md or the spec in the same commit
         as the code that follows from it.
