@@ -36,7 +36,7 @@ Shared records (the leaderboard, best lines and everyone's tyre marks) are kept 
 [Cloudflare Worker](https://developers.cloudflare.com/workers/) in [server/](server/), with its
 settings in [wrangler.jsonc](wrangler.jsonc). Code used by both the game and the server is in
 [shared/](shared/). The plan is the OpenSpec change in
-[openspec/changes/share-records/](openspec/changes/share-records/).
+[openspec/changes/archive/2026-12-18-share-records/](openspec/changes/archive/2026-12-18-share-records/).
 
 `npm start` runs the server for you: Vite starts Cloudflare's local tool (`wrangler dev`, on port 8788) beside the game and forwards every request under `/api/` to it, so the game and the server
 share one address. Its output appears in the same terminal, and stopping `npm start` stops both.

@@ -1,6 +1,6 @@
 /**
  * What the game and the records server say to each other (see
- * openspec/changes/share-records/design.md, decision 6). Raise the protocol number whenever a
+ * openspec/changes/archive/2026-12-18-share-records/design.md, decision 6). Raise the protocol number whenever a
  * request or answer changes in a way an older game would misread.
  */
 export const PROTOCOL_VERSION = 1;

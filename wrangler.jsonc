@@ -1,5 +1,5 @@
 // Cloudflare's settings for the records server (a Worker) and for serving the built game's files.
-// See openspec/changes/share-records/design.md, decisions 1 and 2.
+// See openspec/changes/archive/2026-12-18-share-records/design.md, decisions 1 and 2.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "game002",

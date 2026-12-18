@@ -18,5 +18,5 @@ wins where the two differ.
 
 ## Current work
 
-- **Sharing records** (OpenSpec change `share-records` in `openspec/changes/share-records/`): built,
-  deployed and played on a computer and a phone. All tasks are done; archive the change next.
+- None. Sharing records is finished: its OpenSpec change is archived in
+  `openspec/changes/archive/2026-12-18-share-records/`, and its requirements are in `openspec/specs/`.
