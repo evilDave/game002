@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env';
+import { AdminService } from './admin';
 import { handle } from './handler';
 import { RecordsService } from './service';
 import { SqlRecordsStorage } from './sqlStorage';
@@ -12,17 +13,24 @@ import { knownTracks } from './tracks';
  */
 export class Records extends DurableObject<Env> {
   private readonly service: RecordsService;
+  private readonly admin: AdminService;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.service = new RecordsService(new SqlRecordsStorage(ctx.storage.sql), knownTracks(), {
+    const storage = new SqlRecordsStorage(ctx.storage.sql);
+    this.service = new RecordsService(storage, knownTracks(), {
       now: () => Date.now(),
       random: () => Math.random(),
       allowClear: env.ALLOW_CLEAR === '1',
     });
+    this.admin = new AdminService(storage, knownTracks(), {
+      password: env.ADMIN_PASSWORD,
+      now: () => Date.now(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    });
   }
 
   fetch(request: Request): Promise<Response> {
-    return handle(request, this.service);
+    return handle(request, this.service, this.admin);
   }
 }

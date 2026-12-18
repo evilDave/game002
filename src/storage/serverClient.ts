@@ -11,6 +11,7 @@ import {
   type MarksAnswer,
   type PlayerAnswer,
   type RunAnswer,
+  type RunLogRequest,
 } from '../../shared/protocol';
 import { packSegments, unpackSegments } from '../../shared/segmentCodec';
 import { unpackTileBundle } from '../../shared/tileBundle';
@@ -65,6 +66,24 @@ export class ServerClient {
 
   async submitRun(track: string, timeSeconds: number, line: MarkSegment[]): Promise<RunAnswer> {
     return (await this.call('POST', PATHS.runs(track, timeSeconds), packSegments(line))).json();
+  }
+
+  /** Logs a run as it ends. With `pageClosing`, the browser finishes the send after the page goes. */
+  logRun(track: string, log: RunLogRequest, pageClosing = false): void {
+    void fetch(API_BASE + PATHS.log(track), {
+      method: 'POST',
+      headers: { [PLAYER_KEY_HEADER]: this.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(log),
+      keepalive: pageClosing,
+      signal: pageClosing
+        ? undefined
+        : AbortSignal.timeout(SERVER_CONFIG.requestTimeoutSeconds * 1000),
+    }).catch(() => undefined);
+  }
+
+  /** The heartbeat: tells the server the player is still playing this track. */
+  here(track: string): void {
+    void this.call('POST', PATHS.here(track), undefined, true).catch(() => undefined);
   }
 
   /** Sends packed marks; true if the server took them. */

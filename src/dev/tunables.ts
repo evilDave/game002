@@ -170,3 +170,16 @@ export const TUNABLES: Tunable[] = [
 
 /** Each tunable's standard value, read before any saved changes are applied. */
 export const STANDARD_VALUES = new Map(TUNABLES.map((x) => [x.id, x.target[x.key] as number]));
+
+/** The sections whose settings change what the car can do, rather than how it is steered or seen. */
+const CAR_SECTIONS: ReadonlySet<string> = new Set(['Car', 'Surfaces']);
+
+/**
+ * Whether any car or surface setting differs from its config value. A tuned car's finish is not
+ * a best, so a dev's tuned laps never reach the leaderboard.
+ */
+export function isCarTuned(): boolean {
+  return TUNABLES.some(
+    (x) => CAR_SECTIONS.has(x.section) && x.target[x.key] !== STANDARD_VALUES.get(x.id),
+  );
+}

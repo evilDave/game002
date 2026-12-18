@@ -3,12 +3,14 @@ import { MarkTiles } from '../shared/markRaster';
 import { cleanName, suggestName } from '../shared/names';
 import {
   LIMITS,
+  RUN_ENDINGS,
   type BoardAnswer,
   type BoardEntry,
   type LineOwner,
   type MarksAnswer,
   type PlayerAnswer,
   type RunAnswer,
+  type RunLogRequest,
 } from '../shared/protocol';
 import { unpackSegments } from '../shared/segmentCodec';
 import { packTileBundle } from '../shared/tileBundle';
@@ -16,6 +18,7 @@ import { SURFACE_CONFIG } from '../src/config/surfaces';
 import type { MarkSegment } from '../src/rules/marks';
 import type { BoardRow, PlayerRow, RecordsStorage } from './storage';
 import { checkRunTime, checkSegmentsOnMap, type TrackInfo } from './tracks';
+import type { Visitor } from './visitor';
 
 /** A refusal, answered with this HTTP status. */
 export class HttpError extends Error {
@@ -53,6 +56,42 @@ export class RecordsService {
   player(keyHash: string): PlayerAnswer {
     const { name, chosenName } = this.ensurePlayer(keyHash);
     return { name, chosenName };
+  }
+
+  /**
+   * Notes a request from a player, making them if new: when and where from, and with `visit`,
+   * one more load of the game.
+   */
+  see(keyHash: string, visitor: Visitor, { visit }: { visit: boolean }): void {
+    this.ensurePlayer(keyHash);
+    this.storage.seePlayer(keyHash, { at: this.options.now(), ...visitor, visit });
+  }
+
+  /** The heartbeat: the player is still playing, on this track. */
+  here(track: string, keyHash: string, visitor: Visitor): void {
+    this.track(track);
+    this.ensurePlayer(keyHash);
+    this.storage.seePlayer(keyHash, { at: this.options.now(), ...visitor, visit: false, track });
+  }
+
+  /** Keeps a run's log, timed by the server's clock: it ended now, and started its time before. */
+  logRun(track: string, keyHash: string, body: unknown): void {
+    const info = this.track(track);
+    const log = checkRunLog(body, info);
+    if (!log) throw new HttpError(400, 'That run log cannot be read');
+    this.ensurePlayer(keyHash);
+    const endedAt = this.options.now();
+    this.storage.addRun({
+      keyHash,
+      track,
+      startedAt: endedAt - Math.round(log.elapsedSeconds * 1000),
+      endedAt,
+      ending: log.ending,
+      timeSeconds: log.ending === 'finished' ? log.elapsedSeconds : null,
+      gatesCleared: log.gatesCleared,
+      gatesTotal: info.gates,
+      tuned: log.tuned,
+    });
   }
 
   rename(keyHash: string, body: unknown): PlayerAnswer {
@@ -194,4 +233,21 @@ export class RecordsService {
     this.storage.savePlayer(player);
     return player;
   }
+}
+
+/** The run log, if it is one that could have happened on this track. */
+function checkRunLog(body: unknown, track: TrackInfo): RunLogRequest | undefined {
+  if (typeof body !== 'object' || body === null) return undefined;
+  const { ending, elapsedSeconds, gatesCleared, tuned } = body as Record<string, unknown>;
+  const ok =
+    RUN_ENDINGS.includes(ending as RunLogRequest['ending']) &&
+    typeof elapsedSeconds === 'number' &&
+    Number.isFinite(elapsedSeconds) &&
+    elapsedSeconds >= 0 &&
+    elapsedSeconds <= LIMITS.maxRunSeconds &&
+    Number.isInteger(gatesCleared) &&
+    (gatesCleared as number) >= 0 &&
+    (gatesCleared as number) <= track.gates &&
+    typeof tuned === 'boolean';
+  return ok ? (body as RunLogRequest) : undefined;
 }

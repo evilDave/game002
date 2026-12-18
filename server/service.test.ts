@@ -15,6 +15,7 @@ const track: TrackInfo = {
   widthM: 100,
   heightM: 50,
   minTimeSeconds: 10,
+  gates: 9,
   tiles: { widthM: 100, heightM: 50, pixelsPerMetre: 10, tileSizePx: 64, tyreWidthM: 0.24 },
 };
 

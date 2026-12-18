@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { firstFreePort } from './scripts/devPorts.ts';
 
@@ -14,8 +14,14 @@ const LOCAL_INSPECTOR_FIRST_PORT = 9229;
 const SERVER_PATH = '/api';
 /** Local settings for the records server, which git ignores. */
 const LOCAL_SETTINGS_FILE = '.dev.vars';
-/** Lets the dev menu clear the local server's records; never set on the deployed server. */
-const LOCAL_SETTINGS = 'ALLOW_CLEAR=1\n';
+/**
+ * Local settings each checkout's `.dev.vars` needs, added when missing. `ALLOW_CLEAR` lets the dev
+ * menu clear the local server's records, and is never set on the deployed server. The admin page's
+ * local password is `admin`; the deployed one is a secret (see the Cloudflare deploy workflow).
+ */
+const LOCAL_SETTINGS = { ALLOW_CLEAR: '1', ADMIN_PASSWORD: 'admin' };
+/** The GitHub Pages build has no server, so no admin page. */
+const PAGES_TARGET = 'pages';
 
 /**
  * Runs the records server locally (Cloudflare's `wrangler dev`) alongside the Vite dev server, so
@@ -44,7 +50,7 @@ function localRecordsServer(): Plugin {
     configureServer(vite) {
       // wrangler.jsonc serves the built game from dist/, and wrangler will not start without it.
       mkdirSync('dist', { recursive: true });
-      if (!existsSync(LOCAL_SETTINGS_FILE)) writeFileSync(LOCAL_SETTINGS_FILE, LOCAL_SETTINGS);
+      addMissingLocalSettings();
       server = spawn(
         'wrangler',
         [
@@ -92,6 +98,20 @@ function localRecordsServer(): Plugin {
   };
 }
 
+/** Adds each local setting `.dev.vars` lacks, keeping what is there. */
+function addMissingLocalSettings(): void {
+  if (!existsSync(LOCAL_SETTINGS_FILE)) writeFileSync(LOCAL_SETTINGS_FILE, '');
+  const kept = readFileSync(LOCAL_SETTINGS_FILE, 'utf8');
+  const has = (name: string) => new RegExp(`^${name}=`, 'm').test(kept);
+  const missing = Object.entries(LOCAL_SETTINGS).filter(([name]) => !has(name));
+  if (missing.length === 0) return;
+  const start = kept === '' || kept.endsWith('\n') ? '' : '\n';
+  appendFileSync(
+    LOCAL_SETTINGS_FILE,
+    start + missing.map(([name, value]) => `${name}=${value}\n`).join(''),
+  );
+}
+
 export default defineConfig({
   // Relative asset paths, so the build works at any URL path (GitHub Pages serves it at /game002/).
   base: './',
@@ -102,5 +122,12 @@ export default defineConfig({
   build: {
     // Babylon.js is large; avoid a warning on every build.
     chunkSizeWarningLimit: 2000,
+    rolldownOptions: {
+      // The game, and the admin page (see admin/index.html), except on GitHub Pages.
+      input:
+        process.env.VITE_DEPLOY_TARGET === PAGES_TARGET
+          ? { game: 'index.html' }
+          : { game: 'index.html', admin: 'admin/index.html' },
+    },
   },
 });

@@ -9,6 +9,12 @@ export interface Env {
    * track's records. Unset on the deployed server, so clearing is refused there.
    */
   ALLOW_CLEAR?: string;
+  /**
+   * The admin page's password: a Worker secret, passed by the "Deploy to Cloudflare" workflow
+   * from the GitHub secret of the same name; `admin` locally, from `.dev.vars`. Unset or empty
+   * refuses every sign-in.
+   */
+  ADMIN_PASSWORD?: string;
 }
 
 /** The name of the one records object. */

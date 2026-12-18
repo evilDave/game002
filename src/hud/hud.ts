@@ -137,10 +137,12 @@ export class Hud {
     if (text) this.countdown.classList.add('pop');
   }
 
-  showFinish(seconds: number, newBest: boolean): void {
+  /** The finish message. A tuned car's time is never a best, and the message says so. */
+  showFinish(seconds: number, newBest: boolean, tuned = false): void {
     this.message.innerHTML = `
       <div>${TEXTS.finished} <b>${formatTime(seconds)}</b></div>
       ${newBest ? `<div class="new-best">${TEXTS.newBest}</div>` : ''}
+      ${tuned ? `<div class="small">${TEXTS.tunedNotKept}</div>` : ''}
       ${
         this.shared
           ? `<div class="finish-board" data-id="finish-board">${boardHtml(this.board)}</div>

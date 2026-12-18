@@ -13,6 +13,7 @@ import type { CarView } from './render/carView';
 import type { FollowCamera } from './render/followCamera';
 import type { GatesView } from './render/gatesView';
 import type { MarkLayer } from './render/markLayer';
+import type { RunEnding } from '../shared/protocol';
 import { newMarkRecorder, recordMarks, type MarkRecorder, type MarkSegment } from './rules/marks';
 import {
   countdownNumber,
@@ -22,6 +23,7 @@ import {
   type RunSettings,
   type RunState,
 } from './rules/run';
+import { endedRunLog } from './rules/runLog';
 import type { Track } from './rules/track';
 import type { BestRun, RecordStore } from './storage/records';
 import type { SharedRecords, SharedView } from './storage/sharedRecords';
@@ -44,6 +46,8 @@ export interface GameParts {
   recordMarks: MarkLayer;
   /** Records kept in the browser, used when there is no server. */
   store: RecordStore;
+  /** Whether a dev-menu setting has changed the car, so that a finish is not a best. */
+  carTuned: () => boolean;
 }
 
 /** Runs the time trial: countdown, driving, gates, finish, marks and records. */
@@ -72,6 +76,7 @@ export class Game {
       if (this.started) this.restart();
     };
     window.addEventListener('pagehide', () => {
+      this.logRunEnded('left', true);
       if (this.shared) this.shared.pageClosing();
       else void this.saveMarks();
     });
@@ -98,12 +103,14 @@ export class Game {
     this.showShared(view);
     this.setBest(view.best);
     this.parts.hud.showBest(view.best?.timeSeconds ?? null);
+    if (this.started) shared.startHeartbeat();
   }
 
   /** The first start, from the start screen's click or tap (which also allows sound). */
   begin(audio: AudioContext): void {
     this.beep = new CountdownBeep(audio);
     this.started = true;
+    this.shared?.startHeartbeat();
     this.restart();
   }
 
@@ -111,6 +118,7 @@ export class Game {
     const { track, camera, gatesView, hud, controls } = this.parts;
     // The pointer is freed at the finish (see `finish`); take it back for mouse steering.
     if (this.started && controls.active) controls.lockPointer();
+    this.logRunEnded('restarted');
     if (this.shared) void this.refreshShared();
     else this.scheduleSave(0);
     this.run = startRun(track, this.settings());
@@ -221,21 +229,32 @@ export class Game {
   }
 
   private finish(time: number): void {
-    const { hud, store, track } = this.parts;
-    const newBest = isNewBest(time, this.best?.timeSeconds ?? null);
+    const { hud, store, track, carTuned } = this.parts;
+    const tuned = carTuned();
+    this.logRunEnded('finished');
+    // A tuned car's time is never a best, wherever records are kept (decision 23).
+    const newBest = !tuned && isNewBest(time, this.best?.timeSeconds ?? null);
     if (newBest) {
       const best = { timeSeconds: time, segments: this.runSegments };
       this.setBest(best);
       hud.showBest(time);
       if (!this.shared) void store.saveBest(track.key, best);
     }
-    hud.showFinish(time, newBest);
+    hud.showFinish(time, newBest, tuned);
     if (this.shared) {
       // Free the mouse pointer, so the name button on the finish message can be clicked.
       document.exitPointerLock?.();
       void this.sendFinish(this.shared, time, newBest);
       this.askNameAfterFirstFinish(this.shared);
     }
+  }
+
+  /** Logs the run as it ends, if it is one to log (see `endedRunLog`), with shared records only. */
+  private logRunEnded(ending: RunEnding, pageClosing = false): void {
+    const shared = this.shared;
+    if (!shared) return;
+    const log = endedRunLog(this.run, ending, this.parts.carTuned());
+    if (log) shared.client.logRun(shared.track, log, pageClosing);
   }
 
   /** After a player's first finish, asks for their name once, unless they have chosen one. */

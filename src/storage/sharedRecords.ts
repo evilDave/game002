@@ -1,6 +1,7 @@
 import type { BoardAnswer, BoardEntry, PlayerAnswer } from '../../shared/protocol';
 import { SERVER_CONFIG } from '../config/server';
 import type { MarkSegment } from '../rules/marks';
+import { BROWSER_PAGE, Heartbeat } from './heartbeat';
 import { MarksOutbox } from './marksOutbox';
 import type { BestRun } from './records';
 import type { ServerClient, TileUpdate } from './serverClient';
@@ -59,6 +60,18 @@ export class SharedRecords {
   async refreshBoard(): Promise<Pick<SharedView, 'board' | 'recordLine'>> {
     this.board = await this.client.board(this.track);
     return { board: this.board, recordLine: await this.recordLineFor(this.board) };
+  }
+
+  private heartbeat: Heartbeat | undefined;
+
+  /** Starts telling the server, every so often while the page is visible, that the player is here. */
+  startHeartbeat(): void {
+    this.heartbeat ??= new Heartbeat(
+      () => this.client.here(this.track),
+      SERVER_CONFIG.heartbeatSeconds * 1000,
+      BROWSER_PAGE,
+    );
+    this.heartbeat.start();
   }
 
   /** Sends what is unsent as the page closes. */

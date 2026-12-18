@@ -14,6 +14,8 @@ export interface TrackInfo {
   heightM: number;
   /** The shortest time anyone could believably finish in, seconds. */
   minTimeSeconds: number;
+  /** How many gates the track has. */
+  gates: number;
   /** How the track's tyre-mark tiles are laid out, the same as in the game. */
   tiles: MarkTilesOptions;
 }
@@ -37,6 +39,7 @@ export function knownTracks(): Map<string, TrackInfo> {
       widthM: track.widthM,
       heightM: track.heightM,
       minTimeSeconds: roadLength / LIMITS.maxAverageSpeedMps,
+      gates: track.gates.length,
       tiles: {
         widthM: track.widthM,
         heightM: track.heightM,

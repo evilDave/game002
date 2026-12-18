@@ -11,4 +11,9 @@ export const SERVER_CONFIG = {
   marksSendBytes: 48 * 1024,
   /** Most failed sends kept to send again; older ones are dropped beyond this. */
   maxHeldSends: 20,
+  /**
+   * How often the game tells the server the player is still there while a race is open and the
+   * page is visible, seconds. The server counts anyone heard from in the last minute as playing.
+   */
+  heartbeatSeconds: 30,
 };

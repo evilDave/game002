@@ -1,6 +1,7 @@
 # Deploy the game and its records server to Cloudflare, started by hand from the Actions tab
 # ("Deploy to Cloudflare" → "Run workflow"). It runs the usual checks first, so a broken build is
-# never deployed. Needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# never deployed. Needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and
+# ADMIN_PASSWORD for the admin page.
 # The GitHub Pages workflow (deploy.yml) is separate and still runs on every push to main.
 name: Deploy to Cloudflare
 
@@ -31,11 +32,23 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
-      # The Cloudflare copy has no dev menu: see src/dev/devAccess.ts.
+      # The Cloudflare copy has its dev menu behind the admin password: see src/dev/devAccess.ts.
       - run: npm run build
         env:
           VITE_DEPLOY_TARGET: cloudflare
-      - run: npx wrangler deploy
+      # The admin page's password, which also opens the dev menu here: the repository secret
+      # ADMIN_PASSWORD, uploaded with the deploy. Without the secret, a password set before stays.
+      - name: Admin password
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$ADMIN_PASSWORD" ]; then
+            echo "::warning::No ADMIN_PASSWORD secret: the admin page keeps any password set before, or refuses every sign-in."
+            echo '{}' > "$RUNNER_TEMP/secrets.json"
+          else
+            node -e 'process.stdout.write(JSON.stringify({ ADMIN_PASSWORD: process.env.ADMIN_PASSWORD }))' > "$RUNNER_TEMP/secrets.json"
+          fi
+      - run: npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

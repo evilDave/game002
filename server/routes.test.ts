@@ -40,6 +40,23 @@ describe('parseRoute', () => {
     expect(route('POST', 'tracks/abc123/clear')).toEqual({ kind: 'clear', track: 'abc123' });
   });
 
+  it('knows the heartbeat and run logs', () => {
+    expect(route('POST', 'tracks/abc123/here')).toEqual({ kind: 'here', track: 'abc123' });
+    expect(route('POST', 'tracks/abc123/log')).toEqual({ kind: 'log', track: 'abc123' });
+    expect(route('GET', 'tracks/abc123/here')).toEqual({ error: 405 });
+    expect(route('GET', 'tracks/abc123/log')).toEqual({ error: 405 });
+  });
+
+  it('knows the admin requests', () => {
+    expect(route('GET', 'admin/session')).toEqual({ kind: 'adminSession', action: 'ask' });
+    expect(route('POST', 'admin/session')).toEqual({ kind: 'adminSession', action: 'signIn' });
+    expect(route('DELETE', 'admin/session')).toEqual({ kind: 'adminSession', action: 'signOut' });
+    expect(route('PUT', 'admin/session')).toEqual({ error: 405 });
+    expect(route('GET', 'admin/overview')).toEqual({ kind: 'adminOverview' });
+    expect(route('POST', 'admin/overview')).toEqual({ error: 405 });
+    expect(route('GET', 'admin/other')).toEqual({ error: 404 });
+  });
+
   it('starts from version 0 when no version is given for tiles', () => {
     expect(route('GET', 'tracks/abc123/tiles')).toEqual({
       kind: 'tiles',
