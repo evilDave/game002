@@ -6,6 +6,7 @@ import {
   loadDevSettings,
   saveDevSettings,
 } from './devSettings';
+import { TRACKS } from '../level/tracks';
 import type { SlideTest } from '../rules/slideTest';
 import { STANDARD_VALUES, TUNABLES, type Tunable } from './tunables';
 
@@ -131,6 +132,10 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
       <button data-id="clear">Clear tyre marks and times</button>
       <button data-id="reset">Reset everything</button>
     </div>
+    <label class="dev-track">Track <select data-id="track">${TRACKS.map(
+      (entry) => `<option value="${entry.id}">${entry.name}</option>`,
+    ).join('')}</select></label>
+    <p class="dev-note">Choosing a track reloads the game on it.</p>
     <label class="dev-check"><input type="checkbox" data-id="readout"> Show the handling readout</label>
     <div data-id="tunables"></div>`;
   panel.addEventListener('keydown', (event) => event.stopPropagation());
@@ -148,6 +153,16 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
   });
   panel.querySelector('[data-id="reset"]')!.addEventListener('click', () => {
     forgetDevSettings();
+    location.reload();
+  });
+
+  const track = panel.querySelector<HTMLSelectElement>('[data-id="track"]')!;
+  track.value = TRACKS.some((entry) => entry.id === settings.trackId)
+    ? settings.trackId!
+    : TRACKS[0].id;
+  track.addEventListener('change', () => {
+    settings.trackId = track.value === TRACKS[0].id ? undefined : track.value;
+    saveDevSettings(settings);
     location.reload();
   });
 

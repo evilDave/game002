@@ -12,6 +12,7 @@ import { TRACK_CONFIG } from './config/track';
 import { ADMIN_SESSION } from './dev/adminSignIn';
 import { DEV_MENU_ACCESS, DevGate } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
+import { devTrack } from './dev/devTrack';
 import { HandlingReadout } from './dev/handlingReadout';
 import { isCarTuned } from './dev/tunables';
 import { LINES_SECTION } from './dev/tunables';
@@ -19,7 +20,6 @@ import { Game } from './game';
 import { Hud } from './hud/hud';
 import { Controls } from './input/controls';
 import { LookControls } from './input/lookControls';
-import { TRACKS } from './level/tracks';
 import { parseTrack } from './level/parseTrack';
 import { CarView } from './render/carView';
 import { FollowCamera } from './render/followCamera';
@@ -43,7 +43,8 @@ sky.intensity = RENDERING_CONFIG.skyLightIntensity;
 const sun = new DirectionalLight('sun', new Vector3(-0.4, -1, 0.5), scene);
 sun.intensity = RENDERING_CONFIG.sunIntensity;
 
-const track = buildTrack(parseTrack(TRACKS[0].text), TRACK_CONFIG);
+const devGate = new DevGate(DEV_MENU_ACCESS, ADMIN_SESSION);
+const track = buildTrack(parseTrack((await devTrack(devGate)).text), TRACK_CONFIG);
 createGroundView(scene, track);
 const layerOptions = {
   widthM: track.widthM,
@@ -149,7 +150,7 @@ if (readout) {
         if (open) controls.freePointer();
       },
     },
-    new DevGate(DEV_MENU_ACCESS, ADMIN_SESSION),
+    devGate,
   );
 }
 

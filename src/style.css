@@ -588,6 +588,21 @@ body.touch .desktop-only {
   right: 72px;
 }
 
+.dev-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dev-track select {
+  font: inherit;
+  background: #222;
+  color: #eee;
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+
 .dev-check {
   display: block;
   margin-bottom: 6px;
