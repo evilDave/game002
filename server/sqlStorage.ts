@@ -1,11 +1,31 @@
+import type { RunEnding } from '../shared/protocol';
 import {
   compareBests,
+  compareLastSeen,
   type BestRow,
   type BoardRow,
+  type NamedRunRow,
   type PlayerRow,
+  type PlayerSummary,
   type RecordsStorage,
+  type RunRow,
+  type Sighting,
   type TileRow,
 } from './storage';
+
+/**
+ * Columns added to `players` after it was first deployed, added to a database that lacks them.
+ * Never change one once deployed; add another.
+ */
+const ADDED_PLAYER_COLUMNS = [
+  'first_seen INTEGER',
+  'last_seen INTEGER',
+  'visits INTEGER NOT NULL DEFAULT 0',
+  "last_ip TEXT NOT NULL DEFAULT ''",
+  "last_country TEXT NOT NULL DEFAULT ''",
+  "last_city TEXT NOT NULL DEFAULT ''",
+  "last_track TEXT NOT NULL DEFAULT ''",
+];
 
 /** The records in the Durable Object's own SQLite database. */
 export class SqlRecordsStorage implements RecordsStorage {
@@ -36,6 +56,32 @@ export class SqlRecordsStorage implements RecordsStorage {
     sql.exec(`CREATE TABLE IF NOT EXISTS tracks (
       track TEXT PRIMARY KEY,
       version INTEGER NOT NULL
+    )`);
+    const columns = new Set(
+      sql
+        .exec<{ name: string }>('PRAGMA table_info(players)')
+        .toArray()
+        .map((c) => c.name),
+    );
+    for (const column of ADDED_PLAYER_COLUMNS) {
+      if (!columns.has(column.split(' ')[0])) sql.exec(`ALTER TABLE players ADD COLUMN ${column}`);
+    }
+    sql.exec(`CREATE TABLE IF NOT EXISTS runs (
+      key_hash TEXT NOT NULL,
+      track TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER NOT NULL,
+      ending TEXT NOT NULL,
+      time_seconds REAL,
+      gates_cleared INTEGER NOT NULL,
+      gates_total INTEGER NOT NULL,
+      tuned INTEGER NOT NULL
+    )`);
+    sql.exec('CREATE INDEX IF NOT EXISTS runs_by_end ON runs (ended_at)');
+    sql.exec('CREATE INDEX IF NOT EXISTS runs_by_player ON runs (key_hash)');
+    sql.exec(`CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
     )`);
   }
 
@@ -189,6 +235,157 @@ export class SqlRecordsStorage implements RecordsStorage {
     this.sql.exec('DELETE FROM bests WHERE track = ?', track);
     this.sql.exec('DELETE FROM tiles WHERE track = ?', track);
     this.sql.exec('DELETE FROM tracks WHERE track = ?', track);
+  }
+
+  seePlayer(keyHash: string, sighting: Sighting): void {
+    this.sql.exec(
+      `UPDATE players SET first_seen = COALESCE(first_seen, ?), last_seen = ?,
+         visits = visits + ?, last_ip = ?, last_country = ?, last_city = ?,
+         last_track = COALESCE(?, last_track)
+       WHERE key_hash = ?`,
+      sighting.at,
+      sighting.at,
+      sighting.visit ? 1 : 0,
+      sighting.ip,
+      sighting.country,
+      sighting.city,
+      sighting.track ?? null,
+      keyHash,
+    );
+  }
+
+  players(): PlayerSummary[] {
+    return this.sql
+      .exec<{
+        key_hash: string;
+        name: string;
+        chosen_name: number;
+        first_seen: number | null;
+        last_seen: number | null;
+        visits: number;
+        last_ip: string;
+        last_country: string;
+        last_city: string;
+        last_track: string;
+        runs: number | null;
+        finishes: number | null;
+      }>(
+        `SELECT players.*, counts.runs, counts.finishes FROM players
+         LEFT JOIN (SELECT key_hash, COUNT(*) AS runs, SUM(ending = 'finished') AS finishes
+                    FROM runs GROUP BY key_hash) AS counts
+           ON counts.key_hash = players.key_hash`,
+      )
+      .toArray()
+      .map((row) => ({
+        keyHash: row.key_hash,
+        name: row.name,
+        chosenName: row.chosen_name === 1,
+        firstSeen: row.first_seen,
+        lastSeen: row.last_seen,
+        visits: row.visits,
+        lastIp: row.last_ip,
+        lastCountry: row.last_country,
+        lastCity: row.last_city,
+        lastTrack: row.last_track,
+        runs: row.runs ?? 0,
+        finishes: row.finishes ?? 0,
+      }))
+      .sort(compareLastSeen);
+  }
+
+  addRun(run: RunRow): void {
+    this.sql.exec(
+      `INSERT INTO runs (key_hash, track, started_at, ended_at, ending, time_seconds,
+         gates_cleared, gates_total, tuned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      run.keyHash,
+      run.track,
+      run.startedAt,
+      run.endedAt,
+      run.ending,
+      run.timeSeconds,
+      run.gatesCleared,
+      run.gatesTotal,
+      run.tuned ? 1 : 0,
+    );
+  }
+
+  runs(limit: number): NamedRunRow[] {
+    return this.sql
+      .exec<{
+        key_hash: string;
+        name: string | null;
+        track: string;
+        started_at: number;
+        ended_at: number;
+        ending: RunEnding;
+        time_seconds: number | null;
+        gates_cleared: number;
+        gates_total: number;
+        tuned: number;
+      }>(
+        `SELECT runs.*, players.name FROM runs
+         LEFT JOIN players ON players.key_hash = runs.key_hash
+         ORDER BY ended_at DESC, runs.rowid DESC LIMIT ?`,
+        limit,
+      )
+      .toArray()
+      .map((row) => ({
+        keyHash: row.key_hash,
+        name: row.name ?? '',
+        track: row.track,
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        ending: row.ending,
+        timeSeconds: row.time_seconds,
+        gatesCleared: row.gates_cleared,
+        gatesTotal: row.gates_total,
+        tuned: row.tuned === 1,
+      }));
+  }
+
+  countRuns(since: number): { runs: number; finishes: number } {
+    const row = this.sql
+      .exec<{ runs: number; finishes: number | null }>(
+        `SELECT COUNT(*) AS runs, SUM(ending = 'finished') AS finishes FROM runs
+         WHERE ended_at >= ?`,
+        since,
+      )
+      .one();
+    return { runs: row.runs, finishes: row.finishes ?? 0 };
+  }
+
+  countBests(track: string): number {
+    return this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM bests WHERE track = ?', track)
+      .one().n;
+  }
+
+  countTiles(track: string): number {
+    return this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM tiles WHERE track = ?', track)
+      .one().n;
+  }
+
+  saveSession(tokenHash: string, expiresAt: number): void {
+    this.sql.exec(
+      `INSERT INTO sessions (token_hash, expires_at) VALUES (?, ?)
+       ON CONFLICT (token_hash) DO UPDATE SET expires_at = excluded.expires_at`,
+      tokenHash,
+      expiresAt,
+    );
+  }
+
+  sessionExpiry(tokenHash: string): number | undefined {
+    return this.sql
+      .exec<{ expires_at: number }>(
+        'SELECT expires_at FROM sessions WHERE token_hash = ?',
+        tokenHash,
+      )
+      .toArray()[0]?.expires_at;
+  }
+
+  deleteSession(tokenHash: string): void {
+    this.sql.exec('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
   }
 }
 

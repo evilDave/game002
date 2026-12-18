@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { AdminOverview } from '../shared/adminProtocol';
 import { PLAYER_KEY_HEADER, type BoardAnswer } from '../shared/protocol';
 import { packSegments } from '../shared/segmentCodec';
 import { unpackTileBundle } from '../shared/tileBundle';
+import { AdminService } from './admin';
 import { handle } from './handler';
 import { RecordsService } from './service';
 import { MemoryStorage } from './storage';
@@ -13,6 +15,7 @@ const track: TrackInfo = {
   widthM: 100,
   heightM: 50,
   minTimeSeconds: 10,
+  gates: 9,
   tiles: { widthM: 100, heightM: 50, pixelsPerMetre: 10, tileSizePx: 64, tyreWidthM: 0.24 },
 };
 const ALICE = 'alice-key-0000000000';
@@ -23,22 +26,54 @@ const line = packSegments([
 ]);
 
 let service: RecordsService;
+let admin: AdminService;
+let storage: MemoryStorage;
+let password: string | undefined;
 beforeEach(() => {
   let clock = 0;
-  service = new RecordsService(new MemoryStorage(), new Map([[TRACK, track]]), {
+  password = 'secret';
+  storage = new MemoryStorage();
+  const tracks = new Map([[TRACK, track]]);
+  service = new RecordsService(storage, tracks, {
     now: () => clock++,
     random: () => 0.5,
     allowClear: false,
   });
+  admin = new AdminService(storage, tracks, {
+    get password() {
+      return password;
+    },
+    now: () => clock++,
+    sleep: async () => undefined,
+  });
 });
 
-function request(method: string, path: string, key?: string, body?: BodyInit) {
-  const headers = new Headers();
+function request(
+  method: string,
+  path: string,
+  key?: string,
+  body?: BodyInit,
+  extra: Record<string, string> = {},
+) {
+  const headers = new Headers(extra);
   if (key) headers.set(PLAYER_KEY_HEADER, key);
   return handle(
     new Request(`https://game002.example/api/${path}`, { method, headers, body }),
     service,
+    admin,
   );
+}
+
+/** The session cookie a response sets, as a browser would send it back. */
+function cookieFrom(response: Response): string {
+  const set = response.headers.get('Set-Cookie') ?? '';
+  return set.split(';')[0];
+}
+
+async function signIn(given = 'secret'): Promise<Response> {
+  return request('POST', 'admin/session', undefined, JSON.stringify({ password: given }), {
+    'X-Visitor-Ip': '203.0.113.7',
+  });
 }
 
 describe('handle', () => {
@@ -93,5 +128,83 @@ describe('handle', () => {
     expect((await request('POST', 'health')).status).toBe(405);
     expect((await request('POST', `tracks/${TRACK}/clear`, ALICE)).status).toBe(403);
     expect((await request('PUT', 'player/name', ALICE, 'not json')).status).toBe(400);
+  });
+
+  it('keeps who a keyed request came from, and counts a load of the game as a visit', async () => {
+    const from = { 'X-Visitor-Ip': '203.0.113.7', 'X-Visitor-Country': 'NZ' };
+    await request('GET', 'player', ALICE, undefined, from);
+    await request('GET', `tracks/${TRACK}/board`, ALICE, undefined, from);
+    expect(storage.players()[0]).toMatchObject({
+      visits: 1,
+      lastIp: '203.0.113.7',
+      lastCountry: 'NZ',
+    });
+  });
+
+  it('takes the heartbeat and run logs from a player', async () => {
+    expect((await request('POST', `tracks/${TRACK}/here`, ALICE)).status).toBe(200);
+    const log = JSON.stringify({
+      ending: 'finished',
+      elapsedSeconds: 61,
+      gatesCleared: 9,
+      tuned: false,
+    });
+    expect((await request('POST', `tracks/${TRACK}/log`, ALICE, log)).status).toBe(200);
+    expect(storage.players()[0]).toMatchObject({ lastTrack: TRACK, runs: 1, finishes: 1 });
+    expect((await request('POST', `tracks/${TRACK}/here`)).status).toBe(401);
+    expect((await request('POST', `tracks/${TRACK}/log`, undefined, log)).status).toBe(401);
+    expect((await request('POST', `tracks/${TRACK}/log`, ALICE, '{}')).status).toBe(400);
+  });
+});
+
+describe('admin', () => {
+  it('signs in with the right password, setting a secure cookie for the server only', async () => {
+    const response = await signIn();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ signedIn: true });
+    const cookie = response.headers.get('Set-Cookie') ?? '';
+    expect(cookie).toMatch(/^game002_admin=[0-9a-f]{64};/);
+    for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/api/', 'Max-Age=2592000'])
+      expect(cookie).toContain(part);
+  });
+
+  it('refuses a wrong password, too many tries, and a server with no password', async () => {
+    expect((await signIn('guess')).status).toBe(403);
+    for (let i = 0; i < 4; i++) await signIn('guess');
+    expect((await signIn()).status).toBe(429);
+    password = undefined;
+    expect((await signIn()).status).toBe(503);
+  });
+
+  it('says whether signed in, renewing the cookie', async () => {
+    const cookie = cookieFrom(await signIn());
+    const asked = await request('GET', 'admin/session', undefined, undefined, { Cookie: cookie });
+    expect(await asked.json()).toEqual({ signedIn: true });
+    expect(asked.headers.get('Set-Cookie')).toContain('Max-Age=2592000');
+    const without = await request('GET', 'admin/session');
+    expect(without.status).toBe(200);
+    expect(await without.json()).toEqual({ signedIn: false });
+  });
+
+  it('shows the overview only with a session', async () => {
+    expect((await request('GET', 'admin/overview')).status).toBe(401);
+    const made = { Cookie: 'game002_admin=' + 'a'.repeat(64) };
+    expect((await request('GET', 'admin/overview', undefined, undefined, made)).status).toBe(401);
+    await request('GET', 'player', ALICE);
+    const cookie = cookieFrom(await signIn());
+    const overview = await request('GET', 'admin/overview', undefined, undefined, {
+      Cookie: `other=1; ${cookie}`,
+    });
+    expect(overview.status).toBe(200);
+    expect(overview.headers.get('Cache-Control')).toBe('no-store');
+    expect(((await overview.json()) as AdminOverview).counts.players).toBe(1);
+  });
+
+  it('signs out, ending the session and clearing the cookie', async () => {
+    const cookie = cookieFrom(await signIn());
+    const out = await request('DELETE', 'admin/session', undefined, undefined, { Cookie: cookie });
+    expect(out.headers.get('Set-Cookie')).toContain('Max-Age=0');
+    const after = await request('GET', 'admin/overview', undefined, undefined, { Cookie: cookie });
+    expect(after.status).toBe(401);
   });
 });

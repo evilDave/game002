@@ -1,5 +1,6 @@
 import { PROTOCOL_VERSION, type HealthAnswer } from '../shared/protocol';
 import { RECORDS_NAME, type Env } from './env';
+import { withVisitor } from './visitor';
 
 export { Records } from './records';
 
@@ -16,7 +17,8 @@ export default {
       return Response.json(health);
     }
     if (url.pathname.startsWith('/api/')) {
-      return env.RECORDS.getByName(RECORDS_NAME).fetch(request);
+      // The records object learns who the request is from only as Cloudflare reports it.
+      return env.RECORDS.getByName(RECORDS_NAME).fetch(withVisitor(request, request.cf));
     }
     return new Response('Not found', { status: 404 });
   },

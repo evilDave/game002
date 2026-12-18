@@ -40,6 +40,14 @@ export const PATHS = {
   marks: (track: string) => `tracks/${track}/marks`,
   tiles: (track: string, since: number) => `tracks/${track}/tiles?since=${since}`,
   clear: (track: string) => `tracks/${track}/clear`,
+  /** The heartbeat: the player is still on this track. */
+  here: (track: string) => `tracks/${track}/here`,
+  /** A run's log, sent once when it ends. */
+  log: (track: string) => `tracks/${track}/log`,
+  /** Signing in to admin (POST), asking whether signed in (GET), signing out (DELETE). */
+  adminSession: 'admin/session',
+  /** Everything the admin page shows. */
+  adminOverview: 'admin/overview',
 };
 
 /** Whose best line: the record holder's, or the asking player's own. */
@@ -88,4 +96,19 @@ export interface MarksAnswer {
 
 export interface ErrorAnswer {
   error: string;
+}
+
+/** How a run ended: at the finish, by a restart, or by the page closing. */
+export type RunEnding = 'finished' | 'restarted' | 'left';
+
+export const RUN_ENDINGS: readonly RunEnding[] = ['finished', 'restarted', 'left'];
+
+/** A run's log, sent once when it ends. */
+export interface RunLogRequest {
+  ending: RunEnding;
+  /** Time from "go" to the run's end; the finish time for a finished run, seconds. */
+  elapsedSeconds: number;
+  gatesCleared: number;
+  /** Whether any car or surface setting differed from its config value. */
+  tuned: boolean;
 }

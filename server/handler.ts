@@ -4,23 +4,47 @@ import {
   PROTOCOL_VERSION,
   type ErrorAnswer,
 } from '../shared/protocol';
+import type { AdminSessionAnswer } from '../shared/adminProtocol';
+import { ADMIN_CONFIG, type AdminService } from './admin';
 import { parseRoute, type Route } from './routes';
 import { HttpError, type RecordsService } from './service';
+import { readVisitor } from './visitor';
 
 /** Requests that are about a player, and so need their key. */
-const NEEDS_PLAYER: ReadonlySet<Route['kind']> = new Set(['player', 'rename', 'run', 'line']);
+const NEEDS_PLAYER: ReadonlySet<Route['kind']> = new Set([
+  'player',
+  'rename',
+  'run',
+  'line',
+  'here',
+  'log',
+]);
+
+type AdminRoute = Extract<Route, { kind: 'adminSession' | 'adminOverview' }>;
 
 /** Answers one request under /api/ from the records. */
-export async function handle(request: Request, service: RecordsService): Promise<Response> {
+export async function handle(
+  request: Request,
+  service: RecordsService,
+  admin: AdminService,
+): Promise<Response> {
   const route = parseRoute(request.method, new URL(request.url));
   if ('error' in route) return refuse(route.error, 'Not a request this server knows');
   try {
+    if (route.kind === 'adminSession' || route.kind === 'adminOverview') {
+      return await handleAdmin(route, request, admin);
+    }
     const key = request.headers.get(PLAYER_KEY_HEADER);
     const validKey = key !== null && PLAYER_KEY_PATTERN.test(key);
     if (NEEDS_PLAYER.has(route.kind) && !validKey) {
       throw new HttpError(401, 'A player key is needed');
     }
     const keyHash = validKey ? await sha256(key) : '';
+    const visitor = readVisitor(request.headers);
+    // Every request from a player says they are here; the heartbeat says where, below.
+    if (validKey && route.kind !== 'here') {
+      service.see(keyHash, visitor, { visit: route.kind === 'player' });
+    }
     switch (route.kind) {
       case 'health':
         return Response.json({ ok: true, protocol: PROTOCOL_VERSION });
@@ -45,11 +69,75 @@ export async function handle(request: Request, service: RecordsService): Promise
       case 'clear':
         service.clear(route.track);
         return Response.json({ ok: true });
+      case 'here':
+        service.here(route.track, keyHash, visitor);
+        return Response.json({ ok: true });
+      case 'log':
+        service.logRun(route.track, keyHash, await readJson(request));
+        return Response.json({ ok: true });
     }
   } catch (error) {
     if (error instanceof HttpError) return refuse(error.status, error.message);
     throw error;
   }
+}
+
+/** Signing in and out, asking whether signed in, and the overview, which needs a session. */
+async function handleAdmin(
+  route: AdminRoute,
+  request: Request,
+  admin: AdminService,
+): Promise<Response> {
+  const token = readCookie(request.headers.get('Cookie'), ADMIN_CONFIG.cookieName);
+  if (route.kind === 'adminSession' && route.action === 'signIn') {
+    const result = await admin.signIn(await readJson(request), readVisitor(request.headers).ip);
+    switch (result.kind) {
+      case 'signedIn':
+        return adminAnswer({ signedIn: true } satisfies AdminSessionAnswer, result.token);
+      case 'wrong':
+        return refuse(403, 'Wrong password');
+      case 'locked':
+        return refuse(429, 'Too many wrong passwords: try again later');
+      case 'notSetUp':
+        return refuse(503, 'Admin is not set up');
+    }
+  }
+  if (route.kind === 'adminSession' && route.action === 'signOut') {
+    await admin.signOut(token);
+    return adminAnswer({ signedIn: false } satisfies AdminSessionAnswer, '');
+  }
+  const live = await admin.session(token);
+  if (route.kind === 'adminSession') {
+    return adminAnswer({ signedIn: live } satisfies AdminSessionAnswer, live ? token : undefined);
+  }
+  if (!live) return refuse(401, 'Sign in first');
+  return adminAnswer(admin.overview(), token);
+}
+
+/**
+ * An admin answer, never cached. With a token it (re)sets the session cookie for another 30
+ * days; with an empty one it clears the cookie.
+ */
+function adminAnswer(body: unknown, token: string | undefined): Response {
+  const response = Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
+  if (token !== undefined) {
+    const maxAge = token ? ADMIN_CONFIG.sessionMs / 1000 : 0;
+    response.headers.set(
+      'Set-Cookie',
+      `${ADMIN_CONFIG.cookieName}=${token}; HttpOnly; Secure; SameSite=Strict; ` +
+        `Path=${ADMIN_CONFIG.cookiePath}; Max-Age=${maxAge}`,
+    );
+  }
+  return response;
+}
+
+/** A cookie's value from a `Cookie` header. */
+function readCookie(header: string | null, name: string): string | undefined {
+  for (const part of (header ?? '').split(';')) {
+    const [key, ...value] = part.trim().split('=');
+    if (key === name) return value.join('=');
+  }
+  return undefined;
 }
 
 function refuse(status: number, reason: string): Response {

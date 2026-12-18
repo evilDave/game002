@@ -9,8 +9,10 @@ import { Scene } from '@babylonjs/core/scene';
 import { MARKS_CONFIG } from './config/marks';
 import { RENDERING_CONFIG } from './config/rendering';
 import { TRACK_CONFIG } from './config/track';
-import { DEV_MENU_ACCESS } from './dev/devAccess';
+import { ADMIN_SESSION } from './dev/adminSignIn';
+import { DEV_MENU_ACCESS, DevGate } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
+import { isCarTuned } from './dev/tunables';
 import { Game } from './game';
 import { Hud } from './hud/hud';
 import { Controls } from './input/controls';
@@ -77,6 +79,7 @@ const game = new Game({
   bestMarks,
   recordMarks,
   store: browserStore,
+  carTuned: isCarTuned,
 });
 hud.onEditName = () => game.editName();
 void loadRecords();
@@ -121,15 +124,19 @@ hud.startScreen.addEventListener('click', () => {
   game.begin(audio);
 });
 
-// No dev menu on the Cloudflare copy: typing `dev` there does nothing (see dev/devAccess.ts).
-if (DEV_MENU_ACCESS === 'open') {
-  createDevMenu(hud.title, {
-    clearRecords: () => game.clearRecords(),
-    onOpenChange: (open) => {
-      controls.active = !open && hud.startScreen.classList.contains('hidden');
-      if (open) document.exitPointerLock?.();
+// No dev menu where it is off; on the Cloudflare copy it is behind the admin password.
+if (DEV_MENU_ACCESS !== 'off') {
+  createDevMenu(
+    hud.title,
+    {
+      clearRecords: () => game.clearRecords(),
+      onOpenChange: (open) => {
+        controls.active = !open && hud.startScreen.classList.contains('hidden');
+        if (open) document.exitPointerLock?.();
+      },
     },
-  });
+    new DevGate(DEV_MENU_ACCESS, ADMIN_SESSION),
+  );
 }
 
 engine.runRenderLoop(() => {

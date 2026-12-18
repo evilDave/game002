@@ -1,0 +1,130 @@
+/* The admin page: plain, readable tables that scroll sideways on a phone. */
+:root {
+  color-scheme: light dark;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-size: 15px;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+}
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin: 0 0 12px;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 28px 0 8px;
+}
+
+.as-of {
+  opacity: 0.7;
+  flex: 1;
+}
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid currentcolor;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.quiet {
+  opacity: 0.7;
+}
+
+.sign-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 360px;
+}
+
+.sign-in input {
+  flex: 1;
+  font: inherit;
+  padding: 6px 10px;
+  min-width: 0;
+}
+
+.sign-in .error {
+  flex-basis: 100%;
+}
+
+.error {
+  color: #d33;
+}
+
+.empty {
+  opacity: 0.7;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.count {
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.count b {
+  display: block;
+  font-size: 1.5rem;
+}
+
+.count span {
+  opacity: 0.75;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 4px 14px 4px 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+}
+
+th {
+  font-weight: 600;
+}
+
+.id {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8em;
+  opacity: 0.6;
+}
