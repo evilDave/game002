@@ -30,7 +30,10 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+      # The GitHub Pages copy keeps the dev menu: see src/dev/devAccess.ts.
       - run: npm run build
+        env:
+          VITE_DEPLOY_TARGET: pages
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
