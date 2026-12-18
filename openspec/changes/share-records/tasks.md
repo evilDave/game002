@@ -83,7 +83,7 @@
 
 ## 7. Whole-game check
 
-- [ ] 7.1 Play the deployed game from a computer and a phone: marks, times, record line and names
+- [x] 7.1 Play the deployed game from a computer and a phone: marks, times, record line and names
       shared both ways, and the GitHub Pages copy still playing offline; update the design
       document's milestones and open questions, and CLAUDE.md's current work
 
