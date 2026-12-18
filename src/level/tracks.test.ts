@@ -4,7 +4,7 @@ import { buildTrack } from '../rules/track';
 import { parseTrack } from './parseTrack';
 import { TRACKS } from './tracks';
 
-describe.each(TRACKS)('track $id', ({ text }) => {
+describe.each(TRACKS)('track $id', ({ text, devOnly }) => {
   const track = buildTrack(parseTrack(text), TRACK_CONFIG);
 
   it('keeps the whole road and its gates inside the map', () => {
@@ -30,8 +30,8 @@ describe.each(TRACKS)('track $id', ({ text }) => {
     }
   });
 
-  it('has a start on tarmac and at least one gate before the finish', () => {
+  it('has a start on tarmac and, for players, at least one gate before the finish', () => {
     expect(track.surfaceAt(track.start.x, track.start.y)).toBe('tarmac');
-    expect(track.gates.length).toBeGreaterThan(1);
+    expect(track.gates.length).toBeGreaterThan(devOnly ? 0 : 1);
   });
 });

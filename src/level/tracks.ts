@@ -6,6 +6,8 @@ export interface TrackEntry {
   id: string;
   name: string;
   text: string;
+  /** Only for testing, chosen in the dev menu; never offered to players. */
+  devOnly?: boolean;
 }
 
 export const TRACKS: TrackEntry[] = [
@@ -33,6 +35,20 @@ export const TRACKS: TrackEntry[] = [
 ...A.....b........d.......
 ..........................
 ..........................
+`,
+  },
+  {
+    // A start and the finish one cell (10 m, about two car lengths) apart, to drive a whole race
+    // in seconds while testing.
+    id: 'test-straight',
+    name: 'Test straight',
+    devOnly: true,
+    text: `
+......
+......
+..aB..
+......
+......
 `,
   },
 ];

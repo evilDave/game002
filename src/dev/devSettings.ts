@@ -17,6 +17,8 @@ interface DevSettings {
   readout: boolean;
   /** Changed tunable values, by tunable id. */
   values: Record<string, number>;
+  /** The track to play, by id, when not the first (see `devTrack`). */
+  trackId?: string;
 }
 
 export function loadDevSettings(): DevSettings {
@@ -26,6 +28,7 @@ export function loadDevSettings(): DevSettings {
       visible: saved.visible ?? false,
       readout: saved.readout ?? false,
       values: saved.values ?? {},
+      trackId: saved.trackId,
     };
   } catch {
     return { visible: false, readout: false, values: {} };
@@ -43,7 +46,9 @@ export function forgetDevSettings(): void {
 /** Whether any dev settings are kept in this browser. */
 export function hasSavedDevSettings(): boolean {
   const settings = loadDevSettings();
-  return settings.visible || Object.keys(settings.values).length > 0;
+  return (
+    settings.visible || Object.keys(settings.values).length > 0 || settings.trackId !== undefined
+  );
 }
 
 /** Writes the kept dev-menu changes into the config objects. */
