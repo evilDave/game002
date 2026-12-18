@@ -1,5 +1,7 @@
-# Check and build the game on every push to main, then deploy it to GitHub Pages.
-# The deploy only runs if every check passes, so a broken push never replaces the live site.
+# Check and build the game on every push to main, then deploy it to GitHub Pages: the preview of
+# main, with the dev menu open and records kept in each browser, for trying merged work (on a phone
+# or tablet too) before it is released to Cloudflare by hand (deploy-cloudflare.yml).
+# The deploy only runs if every check passes, so a broken push never replaces the preview.
 name: Deploy to GitHub Pages
 
 on:

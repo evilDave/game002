@@ -3,7 +3,8 @@
 A top-down rally time trial where every run you have ever driven stays on the ground as tyre marks, and your best line shows apart from the rest. Built with [Vite](https://vite.dev), TypeScript and
 [Babylon.js](https://www.babylonjs.com).
 
-Play it at https://evildave.github.io/game002/.
+Play it at https://game002.davidkclark.workers.dev. The preview of the latest work, with records
+kept in the browser, is at https://evildave.github.io/game002/.
 
 ## Getting started
 
@@ -92,20 +93,25 @@ production build with neither has no dev menu.
 
 ## Deployment
 
-There are two copies of the game:
+There are two copies of the game: the preview on GitHub Pages, which follows `main`, and the
+release on Cloudflare, which players are sent to. Merged work is tried on the preview, then
+released by hand.
 
 - **Cloudflare, with shared records** (the leaderboard, best lines and everyone's tyre marks).
-  Deploying is started by hand: on GitHub, open **Actions → Deploy to Cloudflare → Run workflow**
-  ([.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml)). It runs
-  the checks, builds, and deploys the game and the records server together with
-  `wrangler deploy`. It needs the repository secrets `CLOUDFLARE_API_TOKEN` (a Cloudflare API
-  token made from the "Edit Cloudflare Workers" template), `CLOUDFLARE_ACCOUNT_ID`, and
-  `ADMIN_PASSWORD`, the admin page's password, which each deploy passes to Cloudflare. Without it
-  the deploy warns, and the admin page keeps any password set before, or refuses every sign-in.
-  The game is then at `https://game002.<account-subdomain>.workers.dev/`.
-- **GitHub Pages, with records kept in each browser.** Every push to `main` runs the same checks
-  and the build ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys to
-  https://evildave.github.io/game002/. If any check fails, the live site is left as it was.
+  Deploying is started by hand: on GitHub, open **Actions → Deploy to Cloudflare → Run workflow**,
+  from `main` ([.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml);
+  a run from another branch stops at once). It lists the commits it releases (those since its last
+  successful run) in the run's summary, runs the checks, builds, and deploys the game and the
+  records server together with `wrangler deploy`. It needs the repository secrets
+  `CLOUDFLARE_API_TOKEN` (a Cloudflare API token made from the "Edit Cloudflare Workers"
+  template), `CLOUDFLARE_ACCOUNT_ID`, and `ADMIN_PASSWORD`, the admin page's password, which each
+  deploy passes to Cloudflare. Without it the deploy warns, and the admin page keeps any password
+  set before, or refuses every sign-in.
+  The game is then at https://game002.davidkclark.workers.dev.
+- **GitHub Pages, the preview, with records kept in each browser.** Every push to `main` runs the
+  same checks and the build ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then
+  deploys to https://evildave.github.io/game002/. If any check fails, the preview is left as it
+  was. Its records do not matter and cannot reach the shared ones.
 
 Each copy has the dev menu as [The dev menu](#the-dev-menu) says: behind the admin password on
 Cloudflare, open on GitHub Pages.
@@ -113,4 +119,5 @@ Cloudflare, open on GitHub Pages.
 To roll back the Cloudflare copy, open the Cloudflare dashboard, **Workers & Pages → game002 →
 Deployments**, and roll back to an earlier deployment. The records stay as they are: a rollback
 changes the code, not the data. Shared records cannot be cleared on Cloudflare; only the local
-server allows it.
+server allows it. After a rollback, the next deploy's summary still lists the commits since the
+last deploy from GitHub, not since the one rolled back to.

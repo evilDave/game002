@@ -1,8 +1,9 @@
-# Deploy the game and its records server to Cloudflare, started by hand from the Actions tab
-# ("Deploy to Cloudflare" → "Run workflow"). It runs the usual checks first, so a broken build is
-# never deployed. Needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and
-# ADMIN_PASSWORD for the admin page.
-# The GitHub Pages workflow (deploy.yml) is separate and still runs on every push to main.
+# Deploy the game and its records server to Cloudflare: the release, the copy players are sent to.
+# Started by hand from the Actions tab ("Deploy to Cloudflare" → "Run workflow", from main), when
+# the work merged since the last deploy has been tried on the GitHub Pages preview (deploy.yml),
+# which deploys every push to main. It runs the usual checks first, so a broken build is never
+# deployed, and its run summary lists the commits it releases. Needs the repository secrets
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and ADMIN_PASSWORD for the admin page.
 name: Deploy to Cloudflare
 
 on:
@@ -10,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  # To find the last successful deploy, for the run summary.
+  actions: read
 
 # One deploy at a time.
 concurrency:
@@ -20,10 +23,40 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      # Always main, even if the run is started from another branch.
+      # Only main is deployed. The run then deploys the commit it was started on, so each
+      # successful run's commit is what went live, and the next run can say what it adds.
+      - name: Started from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Deploy from main: pick \"Branch: main\" under \"Run workflow\"."
+          exit 1
       - uses: actions/checkout@v7
         with:
-          ref: main
+          # The whole history, to list the commits since the last deploy.
+          fetch-depth: 0
+      # Lists the commits since the last successful run of this workflow. A rollback on Cloudflare's
+      # dashboard is not seen here: after one, the list still starts from the last run's commit.
+      - name: What this deploy releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          last=$(gh run list --workflow deploy-cloudflare.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+          {
+            echo "## What this deploy releases"
+            echo
+            if [ -z "$last" ]; then
+              echo "No earlier deploy from \`main\` was found to compare with."
+            elif ! git cat-file -e "$last^{commit}" 2>/dev/null; then
+              echo "The last deploy was \`${last:0:7}\`, which is not in \`main\`'s history."
+            elif [ "$last" = "$GITHUB_SHA" ]; then
+              echo "Nothing new: \`${last:0:7}\` is already live."
+            else
+              echo "The commits on \`main\` since the last deploy (\`${last:0:7}\`), newest first:"
+              echo
+              git log --format='- %s (`%h`)' "$last..$GITHUB_SHA"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
