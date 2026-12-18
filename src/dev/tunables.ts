@@ -121,6 +121,9 @@ export const TUNABLES: Tunable[] = [
   t('Car', CAR_CONFIG, 'enginePowerW', 'Engine power', 'W', 50000, 400000, 5000),
   t('Car', CAR_CONFIG, 'maxDriveForceN', 'Max drive force', 'N', 2000, 20000, 250),
   t('Car', CAR_CONFIG, 'frontDriveShare', 'Front drive share', '0–1', 0, 1, 0.05),
+  t('Car', CAR_CONFIG, 'reverseForceN', 'Reverse force', 'N', 1000, 10000, 250),
+  t('Car', CAR_CONFIG, 'maxReverseSpeedMps', 'Top speed in reverse', 'm/s', 2, 30, 0.5),
+  t('Car', CAR_CONFIG, 'reverseDelaySeconds', 'Wait before reversing', 's', 0, 1, 0.05),
   t('Car', CAR_CONFIG, 'brakeForceN', 'Brake force', 'N', 3000, 30000, 500),
   t('Car', CAR_CONFIG, 'absGripShare', 'Anti-lock brakes grip share', '0–1', 0.2, 1, 0.05),
   t(

@@ -209,6 +209,17 @@ describe('handling agreed with the owner for #8', () => {
     });
   }
 
+  it('gets going promptly in reverse', () => {
+    const car = drive(carAtRest(0, 0, 0), { brake: true }, 1, 'tarmac');
+    expect(car.forwardSpeed).toBeLessThanOrEqual(-3.5);
+  });
+
+  it('tops out in reverse at about 50 km/h, well short of full speed', () => {
+    const car = drive(carAtRest(0, 0, 0), { brake: true }, 10, 'tarmac');
+    expect(car.forwardSpeed).toBeLessThan(-12);
+    expect(car.forwardSpeed).toBeGreaterThan(-16);
+  });
+
   it('ends a full sideways slide on grass from 18 m/s within 20 m', () => {
     expect(stoppingDistance(moving(0, -18), {}, 'grass')).toBeLessThan(20);
   });
