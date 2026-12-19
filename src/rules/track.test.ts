@@ -9,6 +9,13 @@ const config: TrackConfig = {
   shoulderWidthM: 2,
   gateMarginM: 1,
   centrelineSpacingM: 1,
+  gatePlacement: {
+    cornerRadiusM: 100,
+    minStraightM: 10,
+    maxTurnDeg: 90,
+    minGapM: 25,
+    bendSpanM: 5,
+  },
 };
 
 // A straight road west to east along row 1, through gravel ground on the right.
@@ -33,7 +40,7 @@ describe('buildTrack', () => {
     expect(Math.abs(track.start.heading)).toBeLessThan(0.3);
   });
 
-  it('makes a gate for every uppercase point, the last being the finish', () => {
+  it('keeps a gate at every uppercase point, the last being the finish', () => {
     expect(track.gates).toHaveLength(2);
     expect(track.gates[1].isFinish).toBe(true);
     expect(track.gates[0].isFinish).toBe(false);
@@ -75,5 +82,37 @@ describe('buildTrack', () => {
     const other = buildTrack(parseTrack(text.replace('a..', 'a.:')), config);
     expect(other.key).not.toBe(track.key);
     expect(buildTrack(parseTrack(text), config).key).toBe(track.key);
+  });
+
+  it('keeps the key when only the gates change, so records carry over', () => {
+    const fewerGates = buildTrack(parseTrack(text.replace('B', 'b')), config);
+    expect(fewerGates.gates).toHaveLength(1);
+    expect(fewerGates.key).toBe(track.key);
+    const otherPlacement = {
+      ...config,
+      gateMarginM: 2,
+      gatePlacement: { ...config.gatePlacement, maxTurnDeg: 60 },
+    };
+    expect(buildTrack(parseTrack(text), otherPlacement).key).toBe(track.key);
+  });
+
+  it('places gates by rule between the uppercase ones', () => {
+    // East along row 1, a right-angle bend south, a long straight, and another bend west.
+    const bends = buildTrack(
+      parseTrack(`
+.a....b.....
+............
+............
+............
+............
+............
+............
+.D....c.....
+`),
+      config,
+    );
+    expect(bends.gates.length).toBeGreaterThan(1);
+    expect(bends.gates[bends.gates.length - 1].isFinish).toBe(true);
+    expect(bends.gates.slice(0, -1).every((g) => !g.isFinish)).toBe(true);
   });
 });

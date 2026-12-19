@@ -5,10 +5,11 @@
  *   .      grass
  *   :      gravel ground
  *   a–z    a point the road passes through, in letter order
- *   A–Z    the same, with a gate the car must pass between
+ *   A–Z    the same, with a gate a designer insists on there
  *
  * The road runs smoothly through the points from the first letter (the start) to the last (the
- * finish, which must be uppercase, as it is a gate). The first letter's case does not matter:
+ * finish, which must be uppercase, as it is a gate). The game places the other gates by rule
+ * (placeGates in src/rules/gates.ts). The first letter's case does not matter:
  * the start is a line on the road, not a gate. A letter's own cell counts as gravel when most of
  * the cells around it are gravel.
  */
@@ -25,7 +26,7 @@ export interface ControlPoint {
   letter: string;
   column: number;
   row: number;
-  /** True if the car must pass between gate posts here. */
+  /** True if a designer insists on a gate here. */
   gate: boolean;
 }
 
