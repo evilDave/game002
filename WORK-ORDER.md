@@ -26,9 +26,10 @@ The markers on each line:
 ## Ready for an agent
 
 1. #20 Stop the page zooming on an iPad during a race · agent · a bug that spoils play on tablets. Touches `index.html`, `src/style.css` and the touch controls, as #5 (the foyer, with its own pinch zoom) does: whichever merges second rebases.
-2. #5 Start in a foyer between races · decide first · the biggest change to how the game is met; reworks the start screen, the finish and the camera. Touches `src/game.ts`, `src/hud/`, the camera and `src/input/`.
-3. #3 Engine and tyre sounds · decide first · small and self-contained; touches the game side only. Its mute button goes on the start screen, which #5 replaces with the foyer: whichever merges second moves it.
-4. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
+2. #25 Maintain the track, so tyre marks never hide the road · decide first · after enough runs the road disappears under the marks. Shared by the server and the game (`shared/markRaster.ts`), maybe with a server schedule; overlaps #2 on the server's tracks and #5's view of the track: whichever merges second rebases.
+3. #5 Start in a foyer between races · decide first · the biggest change to how the game is met; reworks the start screen, the finish and the camera. Touches `src/game.ts`, `src/hud/`, the camera and `src/input/`.
+4. #3 Engine and tyre sounds · decide first · small and self-contained; touches the game side only. Its mute button goes on the start screen, which #5 replaces with the foyer: whichever merges second moves it.
+5. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
 
 ## Decisions waiting on a person
 
