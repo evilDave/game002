@@ -3,9 +3,13 @@ import {
   compareBests,
   compareLastSeen,
   type BestRow,
+  type AdminLogAction,
+  type AdminLogRow,
   type BoardRow,
+  type KeptBest,
   type NamedRunRow,
   type PlayerRow,
+  type PlayerStanding,
   type PlayerSummary,
   type RecordsStorage,
   type RunRow,
@@ -25,7 +29,14 @@ const ADDED_PLAYER_COLUMNS = [
   "last_country TEXT NOT NULL DEFAULT ''",
   "last_city TEXT NOT NULL DEFAULT ''",
   "last_track TEXT NOT NULL DEFAULT ''",
+  'hidden INTEGER NOT NULL DEFAULT 0',
+  'banned INTEGER NOT NULL DEFAULT 0',
+  'refused INTEGER NOT NULL DEFAULT 0',
+  'last_refused INTEGER',
 ];
+
+/** Columns added to `tracks` after it was first deployed, as for `players`. */
+const ADDED_TRACK_COLUMNS = ['cleared_version INTEGER NOT NULL DEFAULT 0'];
 
 /** The records in the Durable Object's own SQLite database. */
 export class SqlRecordsStorage implements RecordsStorage {
@@ -57,15 +68,8 @@ export class SqlRecordsStorage implements RecordsStorage {
       track TEXT PRIMARY KEY,
       version INTEGER NOT NULL
     )`);
-    const columns = new Set(
-      sql
-        .exec<{ name: string }>('PRAGMA table_info(players)')
-        .toArray()
-        .map((c) => c.name),
-    );
-    for (const column of ADDED_PLAYER_COLUMNS) {
-      if (!columns.has(column.split(' ')[0])) sql.exec(`ALTER TABLE players ADD COLUMN ${column}`);
-    }
+    addColumns(sql, 'players', ADDED_PLAYER_COLUMNS);
+    addColumns(sql, 'tracks', ADDED_TRACK_COLUMNS);
     sql.exec(`CREATE TABLE IF NOT EXISTS runs (
       key_hash TEXT NOT NULL,
       track TEXT NOT NULL,
@@ -82,6 +86,27 @@ export class SqlRecordsStorage implements RecordsStorage {
     sql.exec(`CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
       expires_at INTEGER NOT NULL
+    )`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS admin_log (
+      id INTEGER PRIMARY KEY,
+      at INTEGER NOT NULL,
+      ip TEXT NOT NULL,
+      city TEXT NOT NULL,
+      country TEXT NOT NULL,
+      action TEXT NOT NULL,
+      track TEXT NOT NULL,
+      key_hash TEXT NOT NULL,
+      name TEXT NOT NULL,
+      detail TEXT NOT NULL
+    )`);
+    // Bests the admin removed, kept so one could be put back by hand.
+    sql.exec(`CREATE TABLE IF NOT EXISTS kept_bests (
+      log_id INTEGER NOT NULL,
+      track TEXT NOT NULL,
+      key_hash TEXT NOT NULL,
+      time_seconds REAL NOT NULL,
+      achieved_at INTEGER NOT NULL,
+      line BLOB NOT NULL
     )`);
   }
 
@@ -103,6 +128,50 @@ export class SqlRecordsStorage implements RecordsStorage {
       player.name,
       player.chosenName ? 1 : 0,
     );
+  }
+
+  standing(keyHash: string): PlayerStanding {
+    const row = this.sql
+      .exec<{ hidden: number; banned: number }>(
+        'SELECT hidden, banned FROM players WHERE key_hash = ?',
+        keyHash,
+      )
+      .toArray()[0];
+    return { hidden: row?.hidden === 1, banned: row?.banned === 1 };
+  }
+
+  saveStanding(keyHash: string, standing: PlayerStanding): void {
+    this.sql.exec(
+      'UPDATE players SET hidden = ?, banned = ? WHERE key_hash = ?',
+      standing.hidden ? 1 : 0,
+      standing.banned ? 1 : 0,
+      keyHash,
+    );
+  }
+
+  noteRefused(keyHash: string, at: number): void {
+    this.sql.exec(
+      'UPDATE players SET refused = refused + 1, last_refused = ? WHERE key_hash = ?',
+      at,
+      keyHash,
+    );
+  }
+
+  keysStartingWith(prefix: string): string[] {
+    return this.sql
+      .exec<{ key_hash: string }>(
+        'SELECT key_hash FROM players WHERE substr(key_hash, 1, ?) = ? ORDER BY key_hash',
+        prefix.length,
+        prefix,
+      )
+      .toArray()
+      .map((row) => row.key_hash);
+  }
+
+  deletePlayer(keyHash: string): void {
+    this.sql.exec('DELETE FROM bests WHERE key_hash = ?', keyHash);
+    this.sql.exec('DELETE FROM runs WHERE key_hash = ?', keyHash);
+    this.sql.exec('DELETE FROM players WHERE key_hash = ?', keyHash);
   }
 
   best(track: string, keyHash: string): BestRow | undefined {
@@ -129,13 +198,50 @@ export class SqlRecordsStorage implements RecordsStorage {
     );
   }
 
-  board(track: string, limit: number): BoardRow[] {
+  removeBest(track: string, keyHash: string): void {
+    this.sql.exec('DELETE FROM bests WHERE track = ? AND key_hash = ?', track, keyHash);
+  }
+
+  playerBests(keyHash: string): KeptBest[] {
+    return this.sql
+      .exec<{ track: string; time_seconds: number; achieved_at: number; line: ArrayBuffer }>(
+        `SELECT track, time_seconds, achieved_at, line FROM bests WHERE key_hash = ?
+         ORDER BY track`,
+        keyHash,
+      )
+      .toArray()
+      .map((row) => ({
+        best: {
+          track: row.track,
+          keyHash,
+          timeSeconds: row.time_seconds,
+          achievedAt: row.achieved_at,
+        },
+        line: new Uint8Array(row.line),
+      }));
+  }
+
+  board(
+    track: string,
+    limit: number,
+    { withHidden = false }: { withHidden?: boolean } = {},
+  ): (BoardRow & PlayerStanding)[] {
     const rows = this.sql
-      .exec<{ key_hash: string; time_seconds: number; achieved_at: number; name: string | null }>(
-        `SELECT bests.key_hash, time_seconds, achieved_at, players.name FROM bests
+      .exec<{
+        key_hash: string;
+        time_seconds: number;
+        achieved_at: number;
+        name: string | null;
+        hidden: number | null;
+        banned: number | null;
+      }>(
+        `SELECT bests.key_hash, time_seconds, achieved_at, players.name, players.hidden,
+           players.banned FROM bests
          LEFT JOIN players ON players.key_hash = bests.key_hash
-         WHERE track = ? ORDER BY time_seconds, achieved_at, bests.key_hash LIMIT ?`,
+         WHERE track = ? AND (? OR (COALESCE(players.hidden, 0) = 0 AND COALESCE(players.banned, 0) = 0))
+         ORDER BY time_seconds, achieved_at, bests.key_hash LIMIT ?`,
         track,
+        withHidden ? 1 : 0,
         limit,
       )
       .toArray();
@@ -146,6 +252,8 @@ export class SqlRecordsStorage implements RecordsStorage {
         timeSeconds: row.time_seconds,
         achievedAt: row.achieved_at,
         name: row.name ?? '',
+        hidden: row.hidden === 1,
+        banned: row.banned === 1,
       }))
       .sort(compareBests);
   }
@@ -153,8 +261,11 @@ export class SqlRecordsStorage implements RecordsStorage {
   countAhead(best: BestRow): number {
     return this.sql
       .exec<{ ahead: number }>(
-        `SELECT COUNT(*) AS ahead FROM bests WHERE track = ? AND (time_seconds < ?
-           OR (time_seconds = ? AND (achieved_at < ? OR (achieved_at = ? AND key_hash < ?))))`,
+        `SELECT COUNT(*) AS ahead FROM bests
+         LEFT JOIN players ON players.key_hash = bests.key_hash
+         WHERE track = ? AND COALESCE(players.hidden, 0) = 0 AND COALESCE(players.banned, 0) = 0
+           AND (time_seconds < ?
+           OR (time_seconds = ? AND (achieved_at < ? OR (achieved_at = ? AND bests.key_hash < ?))))`,
         best.track,
         best.timeSeconds,
         best.timeSeconds,
@@ -190,6 +301,29 @@ export class SqlRecordsStorage implements RecordsStorage {
       track,
       version,
     );
+  }
+
+  clearMarks(track: string): void {
+    const version = this.trackVersion(track) + 1;
+    this.sql.exec('DELETE FROM tiles WHERE track = ?', track);
+    this.sql.exec(
+      `INSERT INTO tracks (track, version, cleared_version) VALUES (?, ?, ?)
+       ON CONFLICT (track) DO UPDATE SET version = excluded.version,
+         cleared_version = excluded.cleared_version`,
+      track,
+      version,
+      version,
+    );
+  }
+
+  clearedVersion(track: string): number {
+    const row = this.sql
+      .exec<{ cleared_version: number }>(
+        'SELECT cleared_version FROM tracks WHERE track = ?',
+        track,
+      )
+      .toArray()[0];
+    return row?.cleared_version ?? 0;
   }
 
   tile(track: string, index: number): TileRow | undefined {
@@ -267,6 +401,10 @@ export class SqlRecordsStorage implements RecordsStorage {
         last_country: string;
         last_city: string;
         last_track: string;
+        hidden: number;
+        banned: number;
+        refused: number;
+        last_refused: number | null;
         runs: number | null;
         finishes: number | null;
       }>(
@@ -289,6 +427,10 @@ export class SqlRecordsStorage implements RecordsStorage {
         lastTrack: row.last_track,
         runs: row.runs ?? 0,
         finishes: row.finishes ?? 0,
+        hidden: row.hidden === 1,
+        banned: row.banned === 1,
+        refused: row.refused,
+        lastRefused: row.last_refused,
       }))
       .sort(compareLastSeen);
   }
@@ -366,6 +508,84 @@ export class SqlRecordsStorage implements RecordsStorage {
       .one().n;
   }
 
+  addAdminLog(entry: AdminLogRow, kept: KeptBest[]): void {
+    const { id } = this.sql
+      .exec<{ id: number }>(
+        `INSERT INTO admin_log (at, ip, city, country, action, track, key_hash, name, detail)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        entry.at,
+        entry.ip,
+        entry.city,
+        entry.country,
+        entry.action,
+        entry.track,
+        entry.keyHash,
+        entry.name,
+        entry.detail,
+      )
+      .one();
+    for (const { best, line } of kept) {
+      this.sql.exec(
+        `INSERT INTO kept_bests (log_id, track, key_hash, time_seconds, achieved_at, line)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        id,
+        best.track,
+        best.keyHash,
+        best.timeSeconds,
+        best.achievedAt,
+        ownBuffer(line),
+      );
+    }
+  }
+
+  adminLog(limit: number): AdminLogRow[] {
+    return this.sql
+      .exec<{
+        at: number;
+        ip: string;
+        city: string;
+        country: string;
+        action: AdminLogAction;
+        track: string;
+        key_hash: string;
+        name: string;
+        detail: string;
+      }>('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?', limit)
+      .toArray()
+      .map((row) => ({
+        at: row.at,
+        ip: row.ip,
+        city: row.city,
+        country: row.country,
+        action: row.action,
+        track: row.track,
+        keyHash: row.key_hash,
+        name: row.name,
+        detail: row.detail,
+      }));
+  }
+
+  keptBests(): KeptBest[] {
+    return this.sql
+      .exec<{
+        track: string;
+        key_hash: string;
+        time_seconds: number;
+        achieved_at: number;
+        line: ArrayBuffer;
+      }>('SELECT * FROM kept_bests ORDER BY rowid')
+      .toArray()
+      .map((row) => ({
+        best: {
+          track: row.track,
+          keyHash: row.key_hash,
+          timeSeconds: row.time_seconds,
+          achievedAt: row.achieved_at,
+        },
+        line: new Uint8Array(row.line),
+      }));
+  }
+
   saveSession(tokenHash: string, expiresAt: number): void {
     this.sql.exec(
       `INSERT INTO sessions (token_hash, expires_at) VALUES (?, ?)
@@ -386,6 +606,19 @@ export class SqlRecordsStorage implements RecordsStorage {
 
   deleteSession(tokenHash: string): void {
     this.sql.exec('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
+  }
+}
+
+/** Adds to a table the columns it lacks, from its list of added columns. */
+function addColumns(sql: SqlStorage, table: string, added: readonly string[]): void {
+  const columns = new Set(
+    sql
+      .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+      .toArray()
+      .map((c) => c.name),
+  );
+  for (const column of added) {
+    if (!columns.has(column.split(' ')[0])) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column}`);
   }
 }
 

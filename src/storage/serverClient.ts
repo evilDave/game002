@@ -5,6 +5,7 @@ import {
   PATHS,
   PLAYER_KEY_HEADER,
   PROTOCOL_VERSION,
+  TILES_WIPE_HEADER,
   type BoardAnswer,
   type HealthAnswer,
   type LineOwner,
@@ -21,6 +22,8 @@ import type { MarkSegment } from '../rules/marks';
 /** Tiles of the shared picture changed since a version, unzipped. */
 export interface TileUpdate {
   version: number;
+  /** The picture was cleared since the version asked from: wipe it before laying these on. */
+  wipe: boolean;
   tiles: { index: number; pixels: Pixels }[];
 }
 
@@ -116,7 +119,7 @@ export class ServerClient {
       const pixels = await gunzip(new Uint8Array(tile.data));
       tiles.push({ index: tile.index, pixels: new Uint8ClampedArray(pixels.buffer) });
     }
-    return { version: bundle.version, tiles };
+    return { version: bundle.version, wipe: response.headers.has(TILES_WIPE_HEADER), tiles };
   }
 
   async clear(track: string): Promise<void> {

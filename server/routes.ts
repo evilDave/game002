@@ -1,3 +1,4 @@
+import type { AdminAct } from '../shared/adminProtocol';
 import type { LineOwner } from '../shared/protocol';
 
 /** A request the server understands, with what it is about. */
@@ -14,7 +15,8 @@ export type Route =
   | { kind: 'here'; track: string }
   | { kind: 'log'; track: string }
   | { kind: 'adminSession'; action: 'ask' | 'signIn' | 'signOut' }
-  | { kind: 'adminOverview' };
+  | { kind: 'adminOverview' }
+  | { kind: 'adminAct'; act: AdminAct };
 
 /** A request refused before it reaches the records: the HTTP status to answer with. */
 export interface RouteError {
@@ -23,6 +25,10 @@ export interface RouteError {
 
 const TRACK_PATH =
   /^tracks\/([A-Za-z0-9]{1,32})\/(board|lines\/record|lines\/mine|runs|marks|tiles|clear|here|log)$/;
+
+/** A player as the admin names them: the start of their key's hash, in lowercase hex. */
+const ADMIN_PLAYER = /^admin\/players\/([0-9a-f]{4,64})(?:\/(name|hide|unhide|ban|unban))?$/;
+const ADMIN_TRACK = /^admin\/tracks\/([A-Za-z0-9]{1,32})\/(?:marks|bests\/([0-9a-f]{4,64}))$/;
 
 /** Works out which request this is from its method and address (under /api/). */
 export function parseRoute(method: string, url: URL): Route | RouteError {
@@ -38,6 +44,25 @@ export function parseRoute(method: string, url: URL): Route | RouteError {
     return action ? { kind: 'adminSession', action } : { error: 405 };
   }
   if (path === 'admin/overview') return expect('GET', { kind: 'adminOverview' });
+  const player = ADMIN_PLAYER.exec(path);
+  if (player) {
+    const [, id, action] = player;
+    if (action === 'name')
+      return expect('PUT', { kind: 'adminAct', act: { action: 'rename', id } });
+    if (action) {
+      const standing = action as 'hide' | 'unhide' | 'ban' | 'unban';
+      return expect('POST', { kind: 'adminAct', act: { action: standing, id } });
+    }
+    return expect('DELETE', { kind: 'adminAct', act: { action: 'deletePlayer', id } });
+  }
+  const adminTrack = ADMIN_TRACK.exec(path);
+  if (adminTrack) {
+    const [, track, id] = adminTrack;
+    return expect('DELETE', {
+      kind: 'adminAct',
+      act: id ? { action: 'removeBest', track, id } : { action: 'clearMarks', track },
+    });
+  }
 
   const match = TRACK_PATH.exec(path);
   if (!match) return { error: 404 };

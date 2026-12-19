@@ -11,7 +11,7 @@ everyone has driven and the most-driven lines build up over time.
 
 The marks of every run, finished or not, by every player SHALL be added to one shared picture per
 track kept by the server. Marks SHALL never be taken out of it, except by clearing it during
-development. The picture SHALL NOT record which player or run laid which mark.
+development or by the admin. The picture SHALL NOT record which player or run laid which mark.
 
 #### Scenario: Unfinished run
 
@@ -66,10 +66,17 @@ each time a run restarts, after sending the player's own marks.
 - **WHEN** another player lays marks while this player is driving, and this player restarts
 - **THEN** the other player's marks appear during the countdown
 
+#### Scenario: The admin cleared the picture meanwhile
+
+- **WHEN** the admin clears the track's tyre marks while this player is driving, and this player
+  restarts
+- **THEN** the old marks disappear, and only marks laid since the clear show
+
 ### Requirement: Clearing during development
 
 The dev menu SHALL be able to clear the shared picture and the leaderboard of a track only on a
-server running for development. The deployed server SHALL refuse to clear anything.
+server running for development. The deployed server SHALL refuse the dev menu's clear; there only
+the admin page can clear a track's tyre marks (see admin-page).
 
 #### Scenario: Clear on the deployed server
 

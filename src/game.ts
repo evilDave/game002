@@ -482,6 +482,7 @@ export class Game {
   /** Shows the shared picture's changed tiles, the board and the record line. */
   private showShared(view: Partial<SharedView>): void {
     const { allMarks, hud } = this.parts;
+    if (view.wipe) allMarks.clear();
     for (const tile of view.tiles ?? []) allMarks.setTile(tile.index, tile.pixels);
     if (view.board) {
       hud.showBoard(view.board);

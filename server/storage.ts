@@ -1,3 +1,4 @@
+import type { AdminAction } from '../shared/adminProtocol';
 import type { RunEnding } from '../shared/protocol';
 
 /**
@@ -11,6 +12,14 @@ export interface PlayerRow {
   name: string;
   /** Whether the player chose the name (false while they have the suggested one). */
   chosenName: boolean;
+}
+
+/** What the admin has decided about a player. */
+export interface PlayerStanding {
+  /** Left off everyone else's leaderboard, and never the record. */
+  hidden: boolean;
+  /** Refused every request. */
+  banned: boolean;
 }
 
 export interface BestRow {
@@ -47,7 +56,7 @@ export interface Sighting {
 }
 
 /** A player with what is kept about their visits and runs. */
-export interface PlayerSummary extends PlayerRow {
+export interface PlayerSummary extends PlayerRow, PlayerStanding {
   /** Null for players kept before visits were logged, until they come back. */
   firstSeen: number | null;
   lastSeen: number | null;
@@ -58,6 +67,9 @@ export interface PlayerSummary extends PlayerRow {
   lastTrack: string;
   runs: number;
   finishes: number;
+  /** Requests refused while banned, and when the latest was (null for none). */
+  refused: number;
+  lastRefused: number | null;
 }
 
 /** One run, logged when it ended. Times are milliseconds since 1970, by the server's clock. */
@@ -78,15 +90,61 @@ export interface NamedRunRow extends RunRow {
   name: string;
 }
 
+/** A best as it was when the admin removed it, kept with the admin log. */
+export interface KeptBest {
+  best: BestRow;
+  line: Uint8Array<ArrayBuffer>;
+}
+
+/** One thing the admin did. */
+export interface AdminLogRow {
+  /** Milliseconds since 1970. */
+  at: number;
+  /** Where the admin was: their IP address, city and country. */
+  ip: string;
+  city: string;
+  country: string;
+  action: AdminLogAction;
+  /** The track it was on; empty when about a player only. */
+  track: string;
+  /** The player it was about, by their key's hash and name then; empty when about a track. */
+  keyHash: string;
+  name: string;
+  /** What changed, in words: the time removed, the new name. */
+  detail: string;
+}
+
+export type AdminLogAction = AdminAction;
+
 export interface RecordsStorage {
   player(keyHash: string): PlayerRow | undefined;
   savePlayer(player: PlayerRow): void;
 
+  /** Whether the admin has hidden or banned the player; neither for one not kept. */
+  standing(keyHash: string): PlayerStanding;
+  saveStanding(keyHash: string, standing: PlayerStanding): void;
+  /** Counts a request refused while the player is banned. */
+  noteRefused(keyHash: string, at: number): void;
+  /** The key hashes of players whose hash starts with this (lowercase hex). */
+  keysStartingWith(prefix: string): string[];
+  /** Forgets a player: their name, standing, visits, bests and lines, and run log. */
+  deletePlayer(keyHash: string): void;
+
   best(track: string, keyHash: string): BestRow | undefined;
   saveBest(best: BestRow, line: Uint8Array<ArrayBuffer>): void;
-  /** The fastest bests on a track with their players' names: by time, then earliest set. */
-  board(track: string, limit: number): BoardRow[];
-  /** How many bests on the track rank ahead of this one. */
+  removeBest(track: string, keyHash: string): void;
+  /** A player's bests on every track, with their lines. */
+  playerBests(keyHash: string): KeptBest[];
+  /**
+   * The fastest bests on a track with their players' names: by time, then earliest set. Hidden
+   * and banned players' bests are left out unless `withHidden`.
+   */
+  board(
+    track: string,
+    limit: number,
+    options?: { withHidden?: boolean },
+  ): (BoardRow & PlayerStanding)[];
+  /** How many bests on the track, of players neither hidden nor banned, rank ahead of this one. */
   countAhead(best: BestRow): number;
   line(track: string, keyHash: string): Uint8Array<ArrayBuffer> | undefined;
 
@@ -99,6 +157,13 @@ export interface RecordsStorage {
 
   /** Forgets a track's bests, lines, tiles and version (players and run logs stay). */
   clearTrack(track: string): void;
+  /**
+   * Forgets a track's tiles under a new version, and remembers that version as when the picture
+   * was cleared, so a game holding an older picture knows to wipe it.
+   */
+  clearMarks(track: string): void;
+  /** The version at which the track's picture was last cleared; 0 if never. */
+  clearedVersion(track: string): number;
 
   /** Notes a request from a player, who must already be kept. */
   seePlayer(keyHash: string, sighting: Sighting): void;
@@ -112,6 +177,13 @@ export interface RecordsStorage {
   /** How many players have a best on the track. */
   countBests(track: string): number;
   countTiles(track: string): number;
+
+  /** Keeps what the admin did, with any bests it removed. */
+  addAdminLog(entry: AdminLogRow, kept: KeptBest[]): void;
+  /** What the admin did, newest first. */
+  adminLog(limit: number): AdminLogRow[];
+  /** The bests kept with the admin log, oldest first. */
+  keptBests(): KeptBest[];
 
   /** Admin sessions, by the SHA-256 of their token. */
   saveSession(tokenHash: string, expiresAt: number): void;
@@ -127,7 +199,12 @@ export function compareLastSeen(a: PlayerSummary, b: PlayerSummary): number {
   );
 }
 
-type Activity = Omit<PlayerSummary, keyof PlayerRow | 'runs' | 'finishes'>;
+type Activity = Omit<
+  PlayerSummary,
+  keyof PlayerRow | keyof PlayerStanding | 'runs' | 'finishes' | 'refused' | 'lastRefused'
+>;
+
+const NO_STANDING: PlayerStanding = { hidden: false, banned: false };
 
 /** Ranks bests: faster first, then the one set earlier, then by key so the order never wavers. */
 export function compareBests(a: BestRow, b: BestRow): number {
@@ -147,6 +224,10 @@ export class MemoryStorage implements RecordsStorage {
   private readonly activity = new Map<string, Activity>();
   private readonly runLog: RunRow[] = [];
   private readonly sessions = new Map<string, number>();
+  private readonly standings = new Map<string, PlayerStanding>();
+  private readonly refusals = new Map<string, { count: number; last: number }>();
+  private readonly cleared = new Map<string, number>();
+  private readonly log: { entry: AdminLogRow; kept: KeptBest[] }[] = [];
 
   player(keyHash: string): PlayerRow | undefined {
     const player = this.playerRows.get(keyHash);
@@ -155,6 +236,34 @@ export class MemoryStorage implements RecordsStorage {
 
   savePlayer(player: PlayerRow): void {
     this.playerRows.set(player.keyHash, { ...player });
+  }
+
+  standing(keyHash: string): PlayerStanding {
+    return { ...(this.standings.get(keyHash) ?? NO_STANDING) };
+  }
+
+  saveStanding(keyHash: string, standing: PlayerStanding): void {
+    if (this.playerRows.has(keyHash)) this.standings.set(keyHash, { ...standing });
+  }
+
+  noteRefused(keyHash: string, at: number): void {
+    const kept = this.refusals.get(keyHash);
+    this.refusals.set(keyHash, { count: (kept?.count ?? 0) + 1, last: at });
+  }
+
+  keysStartingWith(prefix: string): string[] {
+    return [...this.playerRows.keys()].filter((key) => key.startsWith(prefix)).sort();
+  }
+
+  deletePlayer(keyHash: string): void {
+    this.playerRows.delete(keyHash);
+    this.standings.delete(keyHash);
+    this.refusals.delete(keyHash);
+    this.activity.delete(keyHash);
+    for (const [key, kept] of [...this.bests.entries()])
+      if (kept.best.keyHash === keyHash) this.bests.delete(key);
+    for (let i = this.runLog.length - 1; i >= 0; i--)
+      if (this.runLog[i].keyHash === keyHash) this.runLog.splice(i, 1);
   }
 
   best(track: string, keyHash: string): BestRow | undefined {
@@ -166,15 +275,38 @@ export class MemoryStorage implements RecordsStorage {
     this.bests.set(`${best.track}/${best.keyHash}`, { best: { ...best }, line });
   }
 
-  board(track: string, limit: number): BoardRow[] {
+  removeBest(track: string, keyHash: string): void {
+    this.bests.delete(`${track}/${keyHash}`);
+  }
+
+  playerBests(keyHash: string): KeptBest[] {
+    return [...this.bests.values()]
+      .filter((kept) => kept.best.keyHash === keyHash)
+      .map((kept) => ({ best: { ...kept.best }, line: kept.line }))
+      .sort((a, b) => (a.best.track < b.best.track ? -1 : a.best.track > b.best.track ? 1 : 0));
+  }
+
+  board(
+    track: string,
+    limit: number,
+    { withHidden = false }: { withHidden?: boolean } = {},
+  ): (BoardRow & PlayerStanding)[] {
     return this.trackBests(track)
+      .map((best) => ({
+        ...best,
+        name: this.playerRows.get(best.keyHash)?.name ?? '',
+        ...this.standing(best.keyHash),
+      }))
+      .filter((row) => withHidden || (!row.hidden && !row.banned))
       .sort(compareBests)
-      .slice(0, limit)
-      .map((best) => ({ ...best, name: this.playerRows.get(best.keyHash)?.name ?? '' }));
+      .slice(0, limit);
   }
 
   countAhead(best: BestRow): number {
-    return this.trackBests(best.track).filter((other) => compareBests(other, best) < 0).length;
+    return this.trackBests(best.track).filter((other) => {
+      const { hidden, banned } = this.standing(other.keyHash);
+      return !hidden && !banned && compareBests(other, best) < 0;
+    }).length;
   }
 
   line(track: string, keyHash: string): Uint8Array<ArrayBuffer> | undefined {
@@ -210,6 +342,19 @@ export class MemoryStorage implements RecordsStorage {
     for (const key of [...this.tiles.keys()])
       if (key.startsWith(`${track}/`)) this.tiles.delete(key);
     this.versions.delete(track);
+    this.cleared.delete(track);
+  }
+
+  clearMarks(track: string): void {
+    for (const key of [...this.tiles.keys()])
+      if (key.startsWith(`${track}/`)) this.tiles.delete(key);
+    const version = this.trackVersion(track) + 1;
+    this.versions.set(track, version);
+    this.cleared.set(track, version);
+  }
+
+  clearedVersion(track: string): number {
+    return this.cleared.get(track) ?? 0;
   }
 
   seePlayer(keyHash: string, sighting: Sighting): void {
@@ -242,6 +387,9 @@ export class MemoryStorage implements RecordsStorage {
           }),
           runs: runs.length,
           finishes: runs.filter((run) => run.ending === 'finished').length,
+          ...this.standing(player.keyHash),
+          refused: this.refusals.get(player.keyHash)?.count ?? 0,
+          lastRefused: this.refusals.get(player.keyHash)?.last ?? null,
         };
       })
       .sort(compareLastSeen);
@@ -270,6 +418,21 @@ export class MemoryStorage implements RecordsStorage {
 
   countTiles(track: string): number {
     return [...this.tiles.keys()].filter((key) => key.startsWith(`${track}/`)).length;
+  }
+
+  addAdminLog(entry: AdminLogRow, kept: KeptBest[]): void {
+    this.log.push({ entry: { ...entry }, kept: kept.map((k) => ({ ...k, best: { ...k.best } })) });
+  }
+
+  adminLog(limit: number): AdminLogRow[] {
+    return [...this.log]
+      .reverse()
+      .slice(0, limit)
+      .map(({ entry }) => ({ ...entry }));
+  }
+
+  keptBests(): KeptBest[] {
+    return this.log.flatMap(({ kept }) => kept);
   }
 
   saveSession(tokenHash: string, expiresAt: number): void {

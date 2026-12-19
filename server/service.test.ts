@@ -293,3 +293,77 @@ describe('shared tyre marks', () => {
     expect(bundle).toEqual({ version: 0, tiles: [] });
   });
 });
+
+describe('a hidden player', () => {
+  beforeEach(() => {
+    service.run(TRACK, 'alice', 50, line(1));
+    service.run(TRACK, 'bob', 60, line(2));
+    service.run(TRACK, 'carol', 70, line(3));
+    storage.saveStanding('alice', { hidden: true, banned: false });
+  });
+
+  it('is left off everyone else’s board, and is never the record', () => {
+    const board = service.board(TRACK, 'bob');
+    expect(board.top.map((e) => [e.place, e.timeSeconds])).toEqual([
+      [1, 60],
+      [2, 70],
+    ]);
+    expect(service.line(TRACK, 'record', 'carol')).toEqual(line(2));
+  });
+
+  it('still sees their own time, line and place among the others', () => {
+    const board = service.board(TRACK, 'alice');
+    expect(board.top.some((e) => e.you)).toBe(false);
+    expect(board.you).toMatchObject({ place: 1, timeSeconds: 50, you: true });
+    expect(service.line(TRACK, 'mine', 'alice')).toEqual(line(1));
+    expect(service.board(TRACK, 'carol').you).toMatchObject({ place: 2 });
+  });
+
+  it('still has their runs kept', () => {
+    expect(service.run(TRACK, 'alice', 45, line(1))).toEqual({ best: true });
+    expect(storage.best(TRACK, 'alice')?.timeSeconds).toBe(45);
+  });
+});
+
+describe('a banned player', () => {
+  const from = { ip: '203.0.113.9', country: 'NZ', city: 'Napier' };
+
+  it('is refused, and each refusal is counted with when and where from', () => {
+    service.player('mallory');
+    expect(service.refuses('mallory', from, { visit: true })).toBe(false);
+    storage.saveStanding('mallory', { hidden: false, banned: true });
+    expect(service.refuses('mallory', from, { visit: true })).toBe(true);
+    expect(service.refuses('mallory', from, { visit: false })).toBe(true);
+    expect(storage.players()[0]).toMatchObject({
+      refused: 2,
+      lastRefused: expect.any(Number),
+      visits: 1,
+      lastIp: from.ip,
+      lastCity: 'Napier',
+    });
+  });
+
+  it('is not made a player by being checked', () => {
+    expect(service.refuses('nobody', from, { visit: true })).toBe(false);
+    expect(storage.player('nobody')).toBeUndefined();
+  });
+});
+
+describe('a picture cleared by the admin', () => {
+  it('tells a game holding an older picture to wipe it', async () => {
+    await service.addMarks(TRACK, packSegments(trail(10, 10)));
+    await service.addMarks(TRACK, packSegments(trail(10, 20)));
+    expect(service.mustWipe(TRACK, 2)).toBe(false);
+    storage.clearMarks(TRACK);
+    expect(storage.trackVersion(TRACK)).toBe(3);
+    expect(service.mustWipe(TRACK, 0)).toBe(false);
+    expect(service.mustWipe(TRACK, 2)).toBe(true);
+    expect(service.mustWipe(TRACK, 3)).toBe(false);
+    expect((await tilesSince(2)).tiles.size).toBe(0);
+    await service.addMarks(TRACK, packSegments(trail(10, 10)));
+    const after = await tilesSince(2);
+    expect(after.version).toBe(4);
+    expect(after.tiles).toEqual((await tilesSince(0)).tiles);
+    expect(after.tiles.size).toBeGreaterThan(0);
+  });
+});

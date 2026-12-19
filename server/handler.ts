@@ -2,6 +2,7 @@ import {
   PLAYER_KEY_HEADER,
   PLAYER_KEY_PATTERN,
   PROTOCOL_VERSION,
+  TILES_WIPE_HEADER,
   type ErrorAnswer,
 } from '../shared/protocol';
 import type { AdminSessionAnswer } from '../shared/adminProtocol';
@@ -20,7 +21,7 @@ const NEEDS_PLAYER: ReadonlySet<Route['kind']> = new Set([
   'log',
 ]);
 
-type AdminRoute = Extract<Route, { kind: 'adminSession' | 'adminOverview' }>;
+type AdminRoute = Extract<Route, { kind: 'adminSession' | 'adminOverview' | 'adminAct' }>;
 
 /** Answers one request under /api/ from the records. */
 export async function handle(
@@ -31,7 +32,11 @@ export async function handle(
   const route = parseRoute(request.method, new URL(request.url));
   if ('error' in route) return refuse(route.error, 'Not a request this server knows');
   try {
-    if (route.kind === 'adminSession' || route.kind === 'adminOverview') {
+    if (
+      route.kind === 'adminSession' ||
+      route.kind === 'adminOverview' ||
+      route.kind === 'adminAct'
+    ) {
       return await handleAdmin(route, request, admin);
     }
     const key = request.headers.get(PLAYER_KEY_HEADER);
@@ -41,6 +46,10 @@ export async function handle(
     }
     const keyHash = validKey ? await sha256(key) : '';
     const visitor = readVisitor(request.headers);
+    // A banned player is refused everything that carries their key.
+    if (validKey && service.refuses(keyHash, visitor, { visit: route.kind === 'player' })) {
+      throw new HttpError(403, 'This player is refused');
+    }
     // Every request from a player says they are here; the heartbeat says where, below.
     if (validKey && route.kind !== 'here') {
       service.see(keyHash, visitor, { visit: route.kind === 'player' });
@@ -64,8 +73,12 @@ export async function handle(
         );
       case 'marks':
         return Response.json(await service.addMarks(route.track, await readBytes(request)));
-      case 'tiles':
-        return binary(await service.tilesSince(route.track, route.since));
+      case 'tiles': {
+        const wipe = service.mustWipe(route.track, route.since);
+        const response = binary(await service.tilesSince(route.track, route.since));
+        if (wipe) response.headers.set(TILES_WIPE_HEADER, '1');
+        return response;
+      }
       case 'clear':
         service.clear(route.track);
         return Response.json({ ok: true });
@@ -82,7 +95,10 @@ export async function handle(
   }
 }
 
-/** Signing in and out, asking whether signed in, and the overview, which needs a session. */
+/**
+ * Signing in and out, asking whether signed in, and the overview and actions, which need a
+ * session.
+ */
 async function handleAdmin(
   route: AdminRoute,
   request: Request,
@@ -111,6 +127,10 @@ async function handleAdmin(
     return adminAnswer({ signedIn: live } satisfies AdminSessionAnswer, live ? token : undefined);
   }
   if (!live) return refuse(401, 'Sign in first');
+  if (route.kind === 'adminAct') {
+    const body = route.act.action === 'rename' ? await readJson(request) : null;
+    return adminAnswer(admin.act(route.act, body, readVisitor(request.headers)), token);
+  }
   return adminAnswer(admin.overview(), token);
 }
 

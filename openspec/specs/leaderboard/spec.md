@@ -56,6 +56,18 @@ player's own entry SHALL be marked as theirs. Equal times SHALL rank by who set 
 - **WHEN** nobody has finished the track
 - **THEN** the leaderboard says there are no times yet
 
+### Requirement: Hidden and banned players left off
+
+A player the admin has hidden or banned SHALL be left off every other player's leaderboard, and
+their best SHALL never be the record nor give the record line. A hidden player SHALL still see
+their own time, line and place, counted among the players others see.
+
+#### Scenario: Fastest player hidden
+
+- **WHEN** the admin hides the player with the fastest time
+- **THEN** others see the second fastest as the record, with its line, and the hidden player sees
+  their own time in first place below the top 10
+
 ### Requirement: Record in the timing panel
 
 While driving, the timing panel SHALL show the track's record time and the name of the player who
