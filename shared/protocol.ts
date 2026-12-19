@@ -11,6 +11,12 @@ export const API_BASE = 'api/';
 /** The header carrying the player's secret key. */
 export const PLAYER_KEY_HEADER = 'X-Player-Key';
 
+/**
+ * Set on a tiles answer when the shared picture was cleared after the version the game asked
+ * from: the game wipes its picture before laying the tiles on.
+ */
+export const TILES_WIPE_HEADER = 'X-Tiles-Wipe';
+
 /** A player key: what `crypto.randomUUID()` makes, or similar. */
 export const PLAYER_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
@@ -48,6 +54,17 @@ export const PATHS = {
   adminSession: 'admin/session',
   /** Everything the admin page shows. */
   adminOverview: 'admin/overview',
+  /** Renaming a player (PUT). Players are named by the short id the admin page shows. */
+  adminName: (id: string) => `admin/players/${id}/name`,
+  /** Hiding, unhiding, banning or unbanning a player (POST). */
+  adminStanding: (id: string, action: 'hide' | 'unhide' | 'ban' | 'unban') =>
+    `admin/players/${id}/${action}`,
+  /** Deleting a player (DELETE). */
+  adminPlayer: (id: string) => `admin/players/${id}`,
+  /** Removing a player's best on a track (DELETE). */
+  adminBest: (track: string, id: string) => `admin/tracks/${track}/bests/${id}`,
+  /** Clearing a track's tyre marks (DELETE). */
+  adminMarks: (track: string) => `admin/tracks/${track}/marks`,
 };
 
 /** Whose best line: the record holder's, or the asking player's own. */

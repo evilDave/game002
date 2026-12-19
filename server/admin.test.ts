@@ -251,3 +251,165 @@ describe('overview', () => {
     expect(admin.overview().tracks[0].record).toBeNull();
   });
 });
+
+describe('actions', () => {
+  const TRACK = 'test1';
+  const ADMIN_AT = { ip: '198.51.100.1', country: 'NZ', city: 'Auckland' };
+  const ALICE = 'a11ce000000000000000';
+  const BOB = 'b0b00000000000000000';
+  let clock: number;
+  let storage: MemoryStorage;
+  let admin: AdminService;
+  const line = (n: number) => new Uint8Array([n, n, n]);
+
+  beforeEach(() => {
+    clock = 5 * DAY;
+    storage = new MemoryStorage();
+    const tracks = new Map([
+      [
+        TRACK,
+        {
+          key: TRACK,
+          widthM: 100,
+          heightM: 50,
+          minTimeSeconds: 10,
+          gates: 9,
+          tiles: { widthM: 100, heightM: 50, pixelsPerMetre: 10, tileSizePx: 64, tyreWidthM: 0.24 },
+        },
+      ],
+    ]);
+    admin = new AdminService(storage, tracks, {
+      password: 'secret',
+      now: () => clock,
+      sleep: async () => undefined,
+    });
+    storage.savePlayer({ keyHash: ALICE, name: 'Alice', chosenName: true });
+    storage.savePlayer({ keyHash: BOB, name: 'Bob', chosenName: false });
+    storage.saveBest({ track: TRACK, keyHash: ALICE, timeSeconds: 61.5, achievedAt: 1 }, line(1));
+    storage.saveBest({ track: TRACK, keyHash: BOB, timeSeconds: 70, achievedAt: 2 }, line(2));
+  });
+
+  async function refusal(run: () => unknown): Promise<number> {
+    try {
+      await run();
+    } catch (error) {
+      return (error as { status: number }).status;
+    }
+    throw new Error('Expected a refusal');
+  }
+
+  it('removes a best, passing the record to the next, and keeps it aside in the log', () => {
+    const entry = admin.act({ action: 'removeBest', track: TRACK, id: 'a11ce000' }, null, ADMIN_AT);
+    expect(entry).toMatchObject({
+      action: 'removeBest',
+      track: TRACK,
+      id: 'a11ce000',
+      name: 'Alice',
+      detail: '1:01.50',
+      ip: ADMIN_AT.ip,
+      at: clock,
+    });
+    expect(storage.best(TRACK, ALICE)).toBeUndefined();
+    expect(admin.overview().tracks[0].record?.name).toBe('Bob');
+    expect(storage.keptBests()).toEqual([
+      { best: { track: TRACK, keyHash: ALICE, timeSeconds: 61.5, achievedAt: 1 }, line: line(1) },
+    ]);
+  });
+
+  it('refuses to remove a best that is not there', async () => {
+    storage.savePlayer({ keyHash: 'c0000000000000000000', name: 'C', chosenName: false });
+    expect(
+      await refusal(() =>
+        admin.act({ action: 'removeBest', track: TRACK, id: 'c0000000' }, null, ADMIN_AT),
+      ),
+    ).toBe(404);
+    expect(
+      await refusal(() =>
+        admin.act({ action: 'removeBest', track: 'nope', id: 'a11ce000' }, null, ADMIN_AT),
+      ),
+    ).toBe(404);
+  });
+
+  it('renames a player with a cleaned name, saying the old one in the log', async () => {
+    const entry = admin.act({ action: 'rename', id: 'b0b00000' }, { name: '  Robert ' }, ADMIN_AT);
+    expect(entry).toMatchObject({ name: 'Bob', detail: 'to Robert' });
+    expect(storage.player(BOB)).toMatchObject({ name: 'Robert', chosenName: true });
+    expect(
+      await refusal(() => admin.act({ action: 'rename', id: 'b0b00000' }, { name: '' }, ADMIN_AT)),
+    ).toBe(400);
+  });
+
+  it('hides and unhides, bans and unbans a player', () => {
+    admin.act({ action: 'hide', id: 'a11ce000' }, null, ADMIN_AT);
+    expect(storage.standing(ALICE)).toEqual({ hidden: true, banned: false });
+    const { tracks, boards, players } = admin.overview();
+    expect(tracks[0].record?.name).toBe('Bob');
+    expect(boards[0].entries.map((e) => [e.place, e.name, e.hidden])).toEqual([
+      [null, 'Alice', true],
+      [1, 'Bob', false],
+    ]);
+    expect(players.find((p) => p.name === 'Alice')).toMatchObject({ hidden: true, banned: false });
+    admin.act({ action: 'ban', id: 'a11ce000' }, null, ADMIN_AT);
+    expect(storage.standing(ALICE)).toEqual({ hidden: true, banned: true });
+    admin.act({ action: 'unhide', id: 'a11ce000' }, null, ADMIN_AT);
+    admin.act({ action: 'unban', id: 'a11ce000' }, null, ADMIN_AT);
+    expect(storage.standing(ALICE)).toEqual({ hidden: false, banned: false });
+    expect(admin.overview().log.map((e) => e.action)).toEqual(['unban', 'unhide', 'ban', 'hide']);
+  });
+
+  it('deletes a player and all about them, keeping their bests aside', () => {
+    storage.addRun({
+      keyHash: ALICE,
+      track: TRACK,
+      startedAt: 0,
+      endedAt: 1,
+      ending: 'finished',
+      timeSeconds: 61.5,
+      gatesCleared: 9,
+      gatesTotal: 9,
+      tuned: false,
+    });
+    const entry = admin.act({ action: 'deletePlayer', id: 'a11ce000' }, null, ADMIN_AT);
+    expect(entry).toMatchObject({ name: 'Alice', detail: '1 best, 1 run' });
+    expect(storage.player(ALICE)).toBeUndefined();
+    expect(storage.best(TRACK, ALICE)).toBeUndefined();
+    expect(storage.runs(10)).toEqual([]);
+    expect(admin.overview().players.map((p) => p.name)).toEqual(['Bob']);
+    expect(storage.keptBests()).toHaveLength(1);
+  });
+
+  it('clears a track’s tyre marks, keeping its bests', () => {
+    storage.saveTile(TRACK, { index: 0, version: 1, pixels: new Uint8Array(1) });
+    storage.saveTile(TRACK, { index: 1, version: 1, pixels: new Uint8Array(1) });
+    storage.saveTrackVersion(TRACK, 1);
+    const entry = admin.act({ action: 'clearMarks', track: TRACK }, null, ADMIN_AT);
+    expect(entry).toMatchObject({ action: 'clearMarks', track: TRACK, detail: '2 tiles' });
+    expect(storage.countTiles(TRACK)).toBe(0);
+    expect(storage.clearedVersion(TRACK)).toBe(2);
+    expect(storage.countBests(TRACK)).toBe(2);
+  });
+
+  it('refuses an id that matches nobody, or more than one player', async () => {
+    storage.savePlayer({ keyHash: 'a11ce999999999999999', name: 'Alicia', chosenName: true });
+    expect(await refusal(() => admin.act({ action: 'hide', id: 'ffffffff' }, null, ADMIN_AT))).toBe(
+      404,
+    );
+    expect(await refusal(() => admin.act({ action: 'hide', id: 'a11ce' }, null, ADMIN_AT))).toBe(
+      409,
+    );
+    expect(storage.standing(ALICE).hidden).toBe(false);
+    expect(admin.overview().log).toEqual([]);
+  });
+
+  it('shows the log newest first, by short id, never the whole key hash', () => {
+    admin.act({ action: 'hide', id: 'a11ce000' }, null, ADMIN_AT);
+    clock += 1000;
+    admin.act({ action: 'clearMarks', track: TRACK }, null, ADMIN_AT);
+    const { log } = admin.overview();
+    expect(log.map((e) => [e.action, e.id])).toEqual([
+      ['clearMarks', ''],
+      ['hide', 'a11ce000'],
+    ]);
+    expect(JSON.stringify(log)).not.toContain(ALICE);
+  });
+});

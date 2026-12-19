@@ -57,6 +57,37 @@ describe('parseRoute', () => {
     expect(route('GET', 'admin/other')).toEqual({ error: 404 });
   });
 
+  it('knows the admin actions', () => {
+    const act = (method: string, path: string) => route(method, `admin/${path}`);
+    expect(act('PUT', 'players/0123abcd/name')).toEqual({
+      kind: 'adminAct',
+      act: { action: 'rename', id: '0123abcd' },
+    });
+    for (const action of ['hide', 'unhide', 'ban', 'unban'] as const) {
+      expect(act('POST', `players/0123abcd/${action}`)).toEqual({
+        kind: 'adminAct',
+        act: { action, id: '0123abcd' },
+      });
+    }
+    expect(act('DELETE', 'players/0123abcd')).toEqual({
+      kind: 'adminAct',
+      act: { action: 'deletePlayer', id: '0123abcd' },
+    });
+    expect(act('DELETE', 'tracks/abc123/bests/0123abcd')).toEqual({
+      kind: 'adminAct',
+      act: { action: 'removeBest', track: 'abc123', id: '0123abcd' },
+    });
+    expect(act('DELETE', 'tracks/abc123/marks')).toEqual({
+      kind: 'adminAct',
+      act: { action: 'clearMarks', track: 'abc123' },
+    });
+    expect(act('GET', 'players/0123abcd')).toEqual({ error: 405 });
+    expect(act('POST', 'players/0123abcd/name')).toEqual({ error: 405 });
+    expect(act('POST', 'players/0123abcd/explode')).toEqual({ error: 404 });
+    expect(act('DELETE', 'players/NOT-HEX')).toEqual({ error: 404 });
+    expect(act('DELETE', 'players/abc')).toEqual({ error: 404 });
+  });
+
   it('starts from version 0 when no version is given for tiles', () => {
     expect(route('GET', 'tracks/abc123/tiles')).toEqual({
       kind: 'tiles',

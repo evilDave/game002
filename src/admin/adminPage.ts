@@ -1,17 +1,21 @@
 import type {
+  AdminAct,
   AdminOverview,
   AdminPlayer,
+  AdminRenameRequest,
   AdminSessionAnswer,
   AdminSignInRequest,
 } from '../../shared/adminProtocol';
+import { MAX_NAME_LENGTH } from '../../shared/names';
 import { PATHS } from '../../shared/protocol';
 import { formatTime } from '../hud/formatTime';
+import { actRequest, confirmation, logWords, type Subject } from './actions';
 import { ago, place, when } from './format';
 
 /**
  * The admin page: a password form, then everything the server knows about players, runs and the
- * leaderboards, read only. Player names are typed by players, so everything is written as text,
- * never as HTML.
+ * leaderboards, with buttons to look after them. Each action is confirmed first and kept in the
+ * admin log. Player names are typed by players, so everything is written as text, never as HTML.
  */
 
 /** The server, from the admin page at `/admin/`. */
@@ -62,6 +66,80 @@ function who(name: string, id: string): Node {
     document.createTextNode(name || '—'),
     el('span', { className: 'id', text: ` ${id}` }),
   );
+}
+
+function button(text: string, onClick: () => void, className = ''): HTMLButtonElement {
+  const b = el('button', { text, className });
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+/** Buttons side by side in one cell. */
+function buttons(...list: HTMLButtonElement[]): HTMLElement {
+  return el('span', { className: 'actions' }, ...list);
+}
+
+/**
+ * Asks the admin to confirm an action, naming what it changes, then asks the server to do it and
+ * shows the page again. A refusal is shown in the dialog.
+ */
+function ask(act: AdminAct, subject: Subject): void {
+  const asked = confirmation(act, subject);
+  const dialog = el('dialog', { className: 'confirm' });
+  let input: HTMLInputElement | null = null;
+  if (asked.asksName) {
+    input = el('input');
+    input.value = subject.name;
+    input.maxLength = MAX_NAME_LENGTH;
+    input.required = true;
+    input.setAttribute('aria-label', 'New name');
+  }
+  const error = el('p', { className: 'error' });
+  const go = el('button', { text: asked.button, className: 'danger' });
+  go.type = 'submit';
+  const cancel = button('Cancel', () => dialog.close(), 'quiet');
+  const form = el(
+    'form',
+    {},
+    el('h2', { text: asked.title }),
+    el('p', { text: asked.text }),
+    input,
+    error,
+    el('div', { className: 'dialog-buttons' }, cancel, go),
+  );
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    go.disabled = true;
+    error.textContent = '';
+    const body: AdminRenameRequest | undefined = input ? { name: input.value } : undefined;
+    const { method, path } = actRequest(act);
+    void api(method, path, body)
+      .then(async (response) => {
+        if (response.status === 401) {
+          dialog.close();
+          showSignIn('Signed out: sign in again.');
+          return;
+        }
+        if (!response.ok) {
+          const answer = (await response.json().catch(() => ({}))) as { error?: string };
+          error.textContent = answer.error ?? `Refused (${response.status})`;
+          go.disabled = false;
+          return;
+        }
+        dialog.close();
+        await showOverview();
+      })
+      .catch(() => {
+        error.textContent = 'The server did not answer.';
+        go.disabled = false;
+      });
+  });
+  dialog.append(form);
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  input?.select();
 }
 
 async function api(method: string, path: string, body?: unknown): Promise<Response> {
@@ -183,8 +261,30 @@ function render(o: AdminOverview): void {
   }
 
   const time = (seconds: number | null) => (seconds === null ? '—' : formatTime(seconds));
+  const standing = (p: AdminPlayer): string =>
+    [
+      p.hidden ? 'hidden' : '',
+      p.banned ? 'banned' : '',
+      p.refused > 0
+        ? `refused ${p.refused}${p.lastRefused === null ? '' : `, last ${ago(p.lastRefused, o.now)}`}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const playerActions = (p: AdminPlayer): HTMLElement => {
+    const act = (action: 'rename' | 'hide' | 'unhide' | 'ban' | 'unban' | 'deletePlayer') => () =>
+      ask({ action, id: p.id }, p);
+    return buttons(
+      button('Rename', act('rename')),
+      p.hidden ? button('Show', act('unhide')) : button('Hide', act('hide')),
+      p.banned ? button('Unban', act('unban')) : button('Ban', act('ban')),
+      button('Delete', act('deletePlayer'), 'danger'),
+    );
+  };
   const playerRow = (p: AdminPlayer): Cell[] => [
     who(p.name, p.id),
+    playerActions(p),
+    standing(p),
     when(p.lastSeen, o.now),
     p.firstSeen === null ? 'before logging' : when(p.firstSeen, o.now),
     p.visits,
@@ -201,7 +301,7 @@ function render(o: AdminOverview): void {
     section(
       'Tracks',
       table(
-        ['Track', 'Version', 'Players with a best', 'Record', 'Holder', 'Tiles'],
+        ['Track', 'Version', 'Players with a best', 'Record', 'Holder', 'Tiles', ''],
         o.tracks.map((t) => [
           t.track,
           t.version,
@@ -209,6 +309,15 @@ function render(o: AdminOverview): void {
           time(t.record?.timeSeconds ?? null),
           t.record ? who(t.record.name, t.record.id) : '—',
           t.tiles,
+          button(
+            'Clear marks',
+            () =>
+              ask(
+                { action: 'clearMarks', track: t.track },
+                { name: '', id: '', extra: `${t.tiles} ${t.tiles === 1 ? 'tile' : 'tiles'}` },
+              ),
+            'danger',
+          ),
         ]),
         'No tracks.',
       ),
@@ -229,7 +338,19 @@ function render(o: AdminOverview): void {
     section(
       `Players (${o.players.length})`,
       table(
-        ['Player', 'Last seen', 'First seen', 'Visits', 'Runs', 'Finishes', 'IP', 'Where', 'Track'],
+        [
+          'Player',
+          '',
+          'Standing',
+          'Last seen',
+          'First seen',
+          'Visits',
+          'Runs',
+          'Finishes',
+          'IP',
+          'Where',
+          'Track',
+        ],
         o.players.map(playerRow),
         'Nobody has played yet.',
       ),
@@ -254,15 +375,37 @@ function render(o: AdminOverview): void {
       section(
         `Leaderboard: ${board.track}`,
         table(
-          ['Place', 'Player', 'Time', 'Set'],
+          ['Place', 'Player', 'Time', 'Set', ''],
           board.entries.map((e) => [
-            e.place,
+            e.place ?? (e.banned ? 'banned' : 'hidden'),
             who(e.name, e.id),
             time(e.timeSeconds),
             when(e.achievedAt, o.now),
+            button(
+              'Remove',
+              () =>
+                ask(
+                  { action: 'removeBest', track: board.track, id: e.id },
+                  { ...e, extra: formatTime(e.timeSeconds) },
+                ),
+              'danger',
+            ),
           ]),
           'No times yet.',
         ),
+      ),
+    ),
+    section(
+      'Admin log',
+      table(
+        ['When', 'What', 'From'],
+        o.log.map((entry) => [
+          when(entry.at, o.now),
+          logWords(entry),
+          [entry.ip, place(entry.city, entry.country)].filter((x) => x && x !== '—').join(', ') ||
+            '—',
+        ]),
+        'Nothing done yet.',
       ),
     ),
   );

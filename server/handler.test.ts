@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AdminOverview } from '../shared/adminProtocol';
-import { PLAYER_KEY_HEADER, type BoardAnswer } from '../shared/protocol';
+import { PLAYER_KEY_HEADER, TILES_WIPE_HEADER, type BoardAnswer } from '../shared/protocol';
 import { packSegments } from '../shared/segmentCodec';
 import { unpackTileBundle } from '../shared/tileBundle';
 import { AdminService } from './admin';
@@ -206,5 +206,120 @@ describe('admin', () => {
     expect(out.headers.get('Set-Cookie')).toContain('Max-Age=0');
     const after = await request('GET', 'admin/overview', undefined, undefined, { Cookie: cookie });
     expect(after.status).toBe(401);
+  });
+});
+
+describe('admin actions', () => {
+  /** Alice's short id, as the admin page shows it. */
+  async function aliceId(): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ALICE));
+    return [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .slice(0, 8);
+  }
+
+  const ACTIONS: [method: string, path: (id: string) => string, body?: string][] = [
+    ['PUT', (id) => `admin/players/${id}/name`, JSON.stringify({ name: 'Polite' })],
+    ['POST', (id) => `admin/players/${id}/hide`],
+    ['POST', (id) => `admin/players/${id}/unhide`],
+    ['POST', (id) => `admin/players/${id}/ban`],
+    ['POST', (id) => `admin/players/${id}/unban`],
+    ['DELETE', (id) => `admin/tracks/${TRACK}/bests/${id}`],
+    ['DELETE', () => `admin/tracks/${TRACK}/marks`],
+    ['DELETE', (id) => `admin/players/${id}`],
+  ];
+
+  it('refuses every action without a session, changing nothing', async () => {
+    await request('POST', `tracks/${TRACK}/runs?time=60`, ALICE, line);
+    await request('POST', `tracks/${TRACK}/marks`, ALICE, line);
+    const id = await aliceId();
+    const made = { Cookie: 'game002_admin=' + 'a'.repeat(64) };
+    for (const [method, path, body] of ACTIONS) {
+      expect((await request(method, path(id), undefined, body)).status).toBe(401);
+      expect((await request(method, path(id), undefined, body, made)).status).toBe(401);
+    }
+    expect(storage.player(storage.keysStartingWith(id)[0])?.name).toBe('Driver 5500');
+    expect(storage.standing(storage.keysStartingWith(id)[0])).toEqual({
+      hidden: false,
+      banned: false,
+    });
+    expect(storage.countBests(TRACK)).toBe(1);
+    expect(storage.countTiles(TRACK)).toBe(1);
+    expect(storage.adminLog(10)).toEqual([]);
+  });
+
+  it('does each action with a session, answering what was logged', async () => {
+    await request('POST', `tracks/${TRACK}/runs?time=60`, ALICE, line);
+    const id = await aliceId();
+    const cookie = cookieFrom(await signIn());
+    for (const [method, path, body] of ACTIONS) {
+      const response = await request(method, path(id), undefined, body, {
+        Cookie: cookie,
+        'X-Visitor-Ip': '198.51.100.1',
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(await response.json()).toMatchObject({ ip: '198.51.100.1' });
+    }
+    const overview = (await (
+      await request('GET', 'admin/overview', undefined, undefined, { Cookie: cookie })
+    ).json()) as AdminOverview;
+    expect(overview.log.map((e) => e.action)).toEqual([
+      'deletePlayer',
+      'clearMarks',
+      'removeBest',
+      'unban',
+      'ban',
+      'unhide',
+      'hide',
+      'rename',
+    ]);
+    expect(overview.players).toEqual([]);
+  });
+
+  it('answers a refused action with its status', async () => {
+    await request('GET', 'player', ALICE);
+    const cookie = cookieFrom(await signIn());
+    const as = { Cookie: cookie };
+    const id = await aliceId();
+    const bad = JSON.stringify({ name: '' });
+    expect((await request('PUT', `admin/players/${id}/name`, undefined, bad, as)).status).toBe(400);
+    expect(
+      (await request('POST', 'admin/players/ffffffff/hide', undefined, undefined, as)).status,
+    ).toBe(404);
+    expect(
+      (await request('DELETE', 'admin/tracks/nope/marks', undefined, undefined, as)).status,
+    ).toBe(404);
+  });
+
+  it('refuses a banned player everything, counting each try, and serves them again once unbanned', async () => {
+    await request('POST', `tracks/${TRACK}/runs?time=60`, ALICE, line);
+    const cookie = cookieFrom(await signIn());
+    const id = await aliceId();
+    await request('POST', `admin/players/${id}/ban`, undefined, undefined, { Cookie: cookie });
+    expect((await request('GET', 'player', ALICE)).status).toBe(403);
+    expect((await request('GET', `tracks/${TRACK}/board`, ALICE)).status).toBe(403);
+    expect((await request('POST', `tracks/${TRACK}/marks`, ALICE, line)).status).toBe(403);
+    expect((await request('GET', `tracks/${TRACK}/board`)).status).toBe(200);
+    expect(storage.players()[0]).toMatchObject({ banned: true, refused: 3, visits: 1 });
+    const board = (await (
+      await request('GET', `tracks/${TRACK}/board`, BOB)
+    ).json()) as BoardAnswer;
+    expect(board.top).toEqual([]);
+    await request('POST', `admin/players/${id}/unban`, undefined, undefined, { Cookie: cookie });
+    expect((await request('GET', 'player', ALICE)).status).toBe(200);
+  });
+
+  it('tells a game holding a picture from before a clear to wipe it', async () => {
+    await request('POST', `tracks/${TRACK}/marks`, ALICE, line);
+    const cookie = cookieFrom(await signIn());
+    await request('DELETE', `admin/tracks/${TRACK}/marks`, undefined, undefined, {
+      Cookie: cookie,
+    });
+    const before = await request('GET', `tracks/${TRACK}/tiles?since=1`);
+    expect(before.headers.get(TILES_WIPE_HEADER)).toBe('1');
+    const fresh = await request('GET', `tracks/${TRACK}/tiles?since=0`);
+    expect(fresh.headers.get(TILES_WIPE_HEADER)).toBeNull();
   });
 });

@@ -1,12 +1,18 @@
 import type {
+  AdminAct,
   AdminBoardEntry,
+  AdminLogEntry,
   AdminOverview,
   AdminPlayer,
   AdminRun,
   AdminTrack,
 } from '../shared/adminProtocol';
-import type { NamedRunRow, PlayerSummary, RecordsStorage } from './storage';
+import { cleanName } from '../shared/names';
+import { formatTime } from '../src/hud/formatTime';
+import { HttpError } from './service';
+import type { AdminLogRow, KeptBest, NamedRunRow, PlayerSummary, RecordsStorage } from './storage';
 import type { TrackInfo } from './tracks';
+import type { Visitor } from './visitor';
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -27,6 +33,8 @@ export const ADMIN_CONFIG = {
   latestRuns: 200,
   /** Places shown on each track's leaderboard. */
   boardPlaces: 50,
+  /** Admin log entries shown, newest first. */
+  logEntries: 200,
   /** Hex digits of the key's hash shown to tell players apart. */
   idDigits: 8,
   /** The cookie holding the session's token. */
@@ -143,6 +151,80 @@ export class AdminService {
     if (token) this.storage.deleteSession(hex(await digest(token)));
   }
 
+  /**
+   * Does one admin action, as the admin at `from` asked, and keeps it in the admin log. Refuses,
+   * changing nothing, when the player or track is not known or the request cannot be read.
+   */
+  act(act: AdminAct, body: unknown, from: Visitor): AdminLogEntry {
+    const track = 'track' in act ? act.track : '';
+    if (track && !this.tracks.has(track)) throw new HttpError(404, 'No such track');
+    const keyHash = 'id' in act ? this.findPlayer(act.id) : '';
+    const player = keyHash ? this.storage.player(keyHash) : undefined;
+    let detail = '';
+    let kept: KeptBest[] = [];
+    switch (act.action) {
+      case 'rename': {
+        const name = cleanName(
+          typeof body === 'object' && body !== null ? (body as { name?: unknown }).name : undefined,
+        );
+        if (name === undefined) throw new HttpError(400, 'That name cannot be used');
+        this.storage.savePlayer({ keyHash, name, chosenName: true });
+        detail = `to ${name}`;
+        break;
+      }
+      case 'hide':
+      case 'unhide':
+      case 'ban':
+      case 'unban': {
+        const standing = this.storage.standing(keyHash);
+        if (act.action === 'hide' || act.action === 'unhide')
+          standing.hidden = act.action === 'hide';
+        else standing.banned = act.action === 'ban';
+        this.storage.saveStanding(keyHash, standing);
+        break;
+      }
+      case 'deletePlayer': {
+        kept = this.storage.playerBests(keyHash);
+        const runs = this.storage.players().find((p) => p.keyHash === keyHash)?.runs ?? 0;
+        this.storage.deletePlayer(keyHash);
+        detail = `${count(kept.length, 'best')}, ${count(runs, 'run')}`;
+        break;
+      }
+      case 'removeBest': {
+        const best = this.storage.best(track, keyHash);
+        const line = this.storage.line(track, keyHash);
+        if (!best || !line) throw new HttpError(404, 'That player has no best on this track');
+        kept = [{ best, line }];
+        this.storage.removeBest(track, keyHash);
+        detail = formatTime(best.timeSeconds);
+        break;
+      }
+      case 'clearMarks':
+        detail = count(this.storage.countTiles(track), 'tile');
+        this.storage.clearMarks(track);
+        break;
+    }
+    const row: AdminLogRow = {
+      at: this.options.now(),
+      ...from,
+      action: act.action,
+      track,
+      keyHash,
+      name: player?.name ?? '',
+      detail,
+    };
+    this.storage.addAdminLog(row, kept);
+    return adminLogEntry(row);
+  }
+
+  /** The one player whose key's hash starts with the id. */
+  private findPlayer(id: string): string {
+    const keys = this.storage.keysStartingWith(id);
+    if (keys.length === 0) throw new HttpError(404, 'No such player');
+    if (keys.length > 1) throw new HttpError(409, 'That id is more than one player’s');
+    return keys[0];
+  }
+
   /** Everything the admin page shows. */
   overview(): AdminOverview {
     const now = this.options.now();
@@ -156,16 +238,19 @@ export class AdminService {
     const tracks: AdminTrack[] = [];
     const boards: AdminOverview['boards'] = [];
     for (const track of this.tracks.keys()) {
+      let place = 0;
       const entries: AdminBoardEntry[] = this.storage
-        .board(track, ADMIN_CONFIG.boardPlaces)
-        .map((row, i) => ({
-          place: i + 1,
+        .board(track, ADMIN_CONFIG.boardPlaces, { withHidden: true })
+        .map((row) => ({
+          place: row.hidden || row.banned ? null : ++place,
           name: row.name,
           id: shortId(row.keyHash),
           timeSeconds: row.timeSeconds,
           achievedAt: row.achievedAt,
+          hidden: row.hidden,
+          banned: row.banned,
         }));
-      const record = entries[0];
+      const record = entries.find((entry) => entry.place !== null);
       tracks.push({
         track,
         version: this.storage.trackVersion(track),
@@ -194,6 +279,7 @@ export class AdminService {
       online,
       runs: this.storage.runs(ADMIN_CONFIG.latestRuns).map(adminRun),
       boards,
+      log: this.storage.adminLog(ADMIN_CONFIG.logEntries).map(adminLogEntry),
     };
   }
 }
@@ -212,7 +298,21 @@ function adminPlayer(player: PlayerSummary): AdminPlayer {
     track: player.lastTrack,
     runs: player.runs,
     finishes: player.finishes,
+    hidden: player.hidden,
+    banned: player.banned,
+    refused: player.refused,
+    lastRefused: player.lastRefused,
   };
+}
+
+function adminLogEntry(row: AdminLogRow): AdminLogEntry {
+  const { keyHash, ...rest } = row;
+  return { ...rest, id: keyHash ? shortId(keyHash) : '' };
+}
+
+/** "1 best", "3 runs". */
+function count(n: number, thing: string): string {
+  return `${n} ${thing}${n === 1 ? '' : 's'}`;
 }
 
 function adminRun(run: NamedRunRow): AdminRun {

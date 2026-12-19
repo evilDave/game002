@@ -8,6 +8,8 @@ import type { ServerClient, TileUpdate } from './serverClient';
 
 /** What the server has for a track, as last fetched. */
 export interface SharedView {
+  /** The picture was cleared since the last fetch: wipe it before laying on `tiles`. */
+  wipe: boolean;
   /** Tiles of the shared picture changed since the last fetch. */
   tiles: TileUpdate['tiles'];
   board: BoardAnswer;
@@ -94,7 +96,7 @@ export class SharedRecords {
     const update = await this.client.tilesSince(this.track, this.version);
     this.version = update.version;
     const { board, recordLine } = await this.refreshBoard();
-    return { tiles: update.tiles, board, recordLine };
+    return { wipe: update.wipe, tiles: update.tiles, board, recordLine };
   }
 
   private async recordLineFor(board: BoardAnswer): Promise<MarkSegment[] | null> {

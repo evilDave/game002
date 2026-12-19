@@ -67,6 +67,18 @@ export class RecordsService {
     this.storage.seePlayer(keyHash, { at: this.options.now(), ...visitor, visit });
   }
 
+  /**
+   * Whether the player is banned, and so refused. A refused request is still noted, as `see`
+   * does, and counted, so the admin sees a banned player's continued tries.
+   */
+  refuses(keyHash: string, visitor: Visitor, { visit }: { visit: boolean }): boolean {
+    if (!this.storage.standing(keyHash).banned) return false;
+    const at = this.options.now();
+    this.storage.seePlayer(keyHash, { at, ...visitor, visit });
+    this.storage.noteRefused(keyHash, at);
+    return true;
+  }
+
   /** The heartbeat: the player is still playing, on this track. */
   here(track: string, keyHash: string, visitor: Visitor): void {
     this.track(track);
@@ -200,6 +212,15 @@ export class RecordsService {
       this.storage.trackVersion(track),
       tiles.map((tile) => ({ index: tile.index, data: tile.pixels })),
     );
+  }
+
+  /**
+   * Whether a game holding the picture as of `since` must wipe it before laying on the tiles
+   * changed since: true when the admin cleared the picture after that version.
+   */
+  mustWipe(track: string, since: number): boolean {
+    this.track(track);
+    return since > 0 && since < this.storage.clearedVersion(track);
   }
 
   clear(track: string): void {

@@ -28,6 +28,13 @@ export interface AdminPlayer {
   track: string;
   runs: number;
   finishes: number;
+  /** Left off everyone else's leaderboard, and never the record. */
+  hidden: boolean;
+  /** Refused every request. */
+  banned: boolean;
+  /** Requests refused while banned, and when the latest was (null for none). */
+  refused: number;
+  lastRefused: number | null;
 }
 
 export interface AdminRun {
@@ -67,11 +74,43 @@ export interface AdminTrack {
 }
 
 export interface AdminBoardEntry {
-  place: number;
+  /** The place others see; null for a hidden or banned player, whom others do not see. */
+  place: number | null;
   name: string;
   id: string;
   timeSeconds: number;
   achievedAt: number;
+  hidden: boolean;
+  banned: boolean;
+}
+
+/** Something the admin can do. Players are named by their short id. */
+export type AdminAct =
+  | { action: 'rename' | 'hide' | 'unhide' | 'ban' | 'unban' | 'deletePlayer'; id: string }
+  | { action: 'removeBest'; track: string; id: string }
+  | { action: 'clearMarks'; track: string };
+
+export type AdminAction = AdminAct['action'];
+
+export interface AdminRenameRequest {
+  name: string;
+}
+
+/** One thing the admin did, as the page shows it; also the answer to an action. */
+export interface AdminLogEntry {
+  at: number;
+  /** Where the admin was. */
+  ip: string;
+  city: string;
+  country: string;
+  action: AdminAction;
+  /** Empty when about a player only. */
+  track: string;
+  /** The player's short id and name at the time; empty when about a track. */
+  id: string;
+  name: string;
+  /** What changed, in words: the time removed, the new name. */
+  detail: string;
 }
 
 export interface AdminOverview {
@@ -85,5 +124,8 @@ export interface AdminOverview {
   online: AdminPlayer[];
   /** The latest runs, newest first. */
   runs: AdminRun[];
+  /** Each track's leaderboard, hidden and banned players included. */
   boards: { track: string; entries: AdminBoardEntry[] }[];
+  /** What the admin did, newest first. */
+  log: AdminLogEntry[];
 }
