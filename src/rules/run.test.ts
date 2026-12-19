@@ -67,6 +67,53 @@ describe('a run', () => {
   });
 });
 
+describe('passing a gate', () => {
+  // A straight road east along the middle row: start at a, gate B at x = 45, finish C.
+  const wide = buildTrack(parseTrack('.........\n.a..B..C.\n.........'), TRACK_CONFIG);
+  const gate = wide.gates[0];
+  const postY = Math.max(gate.a.y, gate.b.y);
+  const halfTrack = CAR_CONFIG.trackWidthM / 2;
+
+  /** A run under way with the car rolling east at `y`, its front just short of the gate. */
+  function rollingAt(y: number): RunState {
+    const run = startRun(wide, settings);
+    const car = { ...run.car, x: gate.a.x - 3, y, heading: 0, forwardSpeed: 15 };
+    return { ...run, phase: 'running', countdownRemaining: 0, car };
+  }
+
+  function clearedRolling(run: RunState, seconds: number): number[] {
+    const cleared: number[] = [];
+    for (let i = 0; i < Math.round(seconds / dt); i++) {
+      const step = stepRun(run, NO_INPUT, wide, settings, dt);
+      run = step.run;
+      if (step.clearedGate !== null) cleared.push(step.clearedGate);
+    }
+    return cleared;
+  }
+
+  it('counts a wheel crossing the line while the car’s centre passes outside a post', () => {
+    const y = postY + halfTrack - 0.2;
+    expect(clearedRolling(rollingAt(y), 1)).toEqual([0]);
+  });
+
+  it('does not count the car passing wholly outside a post', () => {
+    const y = postY + halfTrack + 0.2;
+    expect(clearedRolling(rollingAt(y), 1)).toEqual([]);
+  });
+
+  it('clears the gate when the front wheels reach the line, before the car’s centre does', () => {
+    let run = rollingAt(wide.start.y);
+    let clearedAt: number | null = null;
+    for (let i = 0; i < 120 && clearedAt === null; i++) {
+      const step = stepRun(run, NO_INPUT, wide, settings, dt);
+      if (step.clearedGate !== null) clearedAt = run.car.x;
+      run = step.run;
+    }
+    expect(clearedAt).not.toBeNull();
+    expect(clearedAt!).toBeLessThan(gate.a.x - CAR_CONFIG.cgToFrontAxleM + 0.2);
+  });
+});
+
 describe('isNewBest', () => {
   it('takes the first time, then only faster ones', () => {
     expect(isNewBest(60, null)).toBe(true);
