@@ -35,7 +35,8 @@ The markers on each line:
 8. #31 Add a second hand-made stage, chosen in the foyer · decide first · places its gates the #26 way; its stage chooser must also suit #2's generated stages.
 9. #32 Show your recent runs in the foyer · decide first · a read-only player route on the server, and the foyer's panel, as #31 changes.
 10. #33 Let the admin remove bests, rename and hide players, and clear tyre marks · decide first · server routes behind the admin session, and the admin page. Server routes overlap #32 and #25.
-11. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
+11. #34 Fill any window with grass, and fence the stage · agent · the owner chose the fix; small questions on the fence. Changes the map's edge in `src/rules/run.ts` (as #26 and #27 do), the ground, and the foyer's limits; #31 and #2 must keep grass round their tracks.
+12. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
 
 ## Decisions waiting on a person
 
