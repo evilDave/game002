@@ -4,6 +4,7 @@ import {
   carAtRest,
   NO_INPUT,
   stepCar,
+  wheelPositions,
   wheelsAtRest,
   type AxleReading,
   type CarInput,
@@ -11,7 +12,7 @@ import {
   type WheelState,
 } from './car';
 import { segmentCrossing } from './geometry';
-import type { Track } from './track';
+import type { Gate, Track } from './track';
 
 export type RunPhase = 'countdown' | 'running' | 'finished';
 
@@ -105,7 +106,7 @@ export function stepRun(
   let clearedGate: number | null = null;
   if (phase === 'running') {
     const gate = track.gates[nextGate];
-    const crossing = gate ? segmentCrossing(run.car, car, gate.a, gate.b) : null;
+    const crossing = gate ? wheelCrossing(run.car, car, gate, settings.car) : null;
     if (crossing !== null) {
       clearedGate = nextGate;
       nextGate++;
@@ -123,6 +124,26 @@ export function stepRun(
     axles: moved && { front: moved.front, rear: moved.rear },
     clearedGate,
   };
+}
+
+/**
+ * When in a step the first wheel crossed the line between a gate's posts, as a share (0 to 1) of
+ * the step, or null if no wheel did. Any wheel counts, even with the car's centre outside a post.
+ */
+function wheelCrossing(
+  before: CarState,
+  after: CarState,
+  gate: Gate,
+  config: CarConfig,
+): number | null {
+  const from = wheelPositions(before, config);
+  const to = wheelPositions(after, config);
+  let first: number | null = null;
+  from.forEach((wheel, i) => {
+    const t = segmentCrossing(wheel, to[i], gate.a, gate.b);
+    if (t !== null && (first === null || t < first)) first = t;
+  });
+  return first;
 }
 
 /** The map's edge is a wall: the car stops against it. */
