@@ -1,6 +1,7 @@
 import type { TrackConfig } from '../config/track';
 import type { Surface } from '../config/surfaces';
 import type { TrackLayout } from '../level/parseTrack';
+import { placeGates } from './gates';
 import { distanceToSegment, type Vec2 } from './geometry';
 import { sampleCurveThrough } from './spline';
 
@@ -63,18 +64,20 @@ export function buildTrack(layout: TrackLayout, config: TrackConfig): Track {
   };
 
   const halfGate = config.roadWidthM / 2 + config.gateMarginM;
-  const gates: Gate[] = [];
-  layout.controlPoints.forEach((point, i) => {
-    if (i === 0 || !point.gate) return;
-    const centre = controls[i];
-    const heading = headingAt(curve.controlIndices[i]);
+  const last = layout.controlPoints.length - 1;
+  const insisted = layout.controlPoints.flatMap((point, i) =>
+    i > 0 && (point.gate || i === last) ? [curve.controlIndices[i]] : [],
+  );
+  const gates: Gate[] = placeGates(centreline, insisted, config.gatePlacement).map((index) => {
+    const centre = centreline[index];
+    const heading = headingAt(index);
     const left = { x: -Math.sin(heading), y: Math.cos(heading) };
-    gates.push({
+    return {
       a: { x: centre.x + left.x * halfGate, y: centre.y + left.y * halfGate },
       b: { x: centre.x - left.x * halfGate, y: centre.y - left.y * halfGate },
       heading,
-      isFinish: i === layout.controlPoints.length - 1,
-    });
+      isFinish: index === centreline.length - 1,
+    };
   });
 
   const roadDistance = buildRoadDistance(
@@ -174,9 +177,34 @@ function buildRoadDistance(
   };
 }
 
-/** A short hash of everything that shapes the track. */
+/**
+ * Keys that records were kept under before gates were placed by rule (#26), by the key of the
+ * road they belong to. A track keeps its old key, and so its records, while its road is unchanged.
+ */
+const KEPT_KEYS: Record<string, string> = {
+  '1gur7e3': '1ffq8gj',
+  mkwvi9: 'hmqua8',
+};
+
+/**
+ * A short hash of everything that shapes the road and its ground. Gates are left out, so moving
+ * them keeps a track's records.
+ */
 function trackKey(layout: TrackLayout, config: TrackConfig): string {
-  const text = JSON.stringify([layout, config]);
+  const road = {
+    columns: layout.columns,
+    rows: layout.rows,
+    points: layout.controlPoints.map(({ letter, column, row }) => [letter, column, row]),
+    gravel: layout.gravel,
+  };
+  const { cellSizeM, roadWidthM, shoulderWidthM, centrelineSpacingM } = config;
+  const key = hash(
+    JSON.stringify([road, cellSizeM, roadWidthM, shoulderWidthM, centrelineSpacingM]),
+  );
+  return KEPT_KEYS[key] ?? key;
+}
+
+function hash(text: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
