@@ -11,3 +11,5 @@ dist
 .dev.vars
 # Each copy's admin password (see secrets/*.example and `npm run secrets:push`).
 secrets/*.env
+# The racer's pictures (npm run racer:picture).
+tools/racer/out

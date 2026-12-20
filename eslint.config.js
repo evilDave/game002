@@ -21,8 +21,9 @@ export default defineConfig(
     },
   },
   {
-    // Scripts run in Node, not a browser.
-    files: ['scripts/**'],
+    // Scripts and tools run in Node, not a browser (but for the racer's page modules).
+    files: ['scripts/**', 'tools/**'],
+    ignores: ['tools/racer/browser/**'],
     languageOptions: {
       globals: globals.node,
     },

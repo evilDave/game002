@@ -16,7 +16,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "git config core.hooksPath .githooks || true",
-    "secrets:push": "node scripts/secrets.ts"
+    "secrets:push": "node scripts/secrets.ts",
+    "racer": "tsx tools/racer/racer.ts",
+    "racer:serve": "tsx tools/racer/serve.ts",
+    "racer:picture": "tsx tools/racer/picture.ts"
   },
   "engines": {
     "node": ">=26"
