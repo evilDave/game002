@@ -141,10 +141,6 @@ export class Game {
       else hud.toggleFoyerOverlay();
     };
     controls.onDone = () => this.done();
-    // Escape while the mouse steers: the browser takes the key, and lets go of the pointer.
-    controls.onPointerFreed = () => {
-      if (this.mode === 'race' && controls.active && this.run.phase !== 'finished') this.toFoyer();
-    };
     hud.onRace = () => this.race();
     hud.onFinishTapped = () => {
       if (this.run.phase === 'finished') this.toFoyer();
@@ -202,7 +198,7 @@ export class Game {
     hud.showFoyer(false);
     carView.setVisible(true);
     controls.active = true;
-    controls.lockPointer();
+    controls.hideCursor();
     this.resetRun();
   }
 
@@ -214,7 +210,7 @@ export class Game {
     this.resetRun();
     this.mode = 'foyer';
     controls.active = false;
-    controls.freePointer();
+    controls.showCursor();
     carView.setVisible(false);
     hud.showFoyer(true);
     look.enabled = true;
@@ -235,8 +231,8 @@ export class Game {
 
   restart(): void {
     const { controls } = this.parts;
-    // The pointer is freed at the finish (see `finish`); take it back for mouse steering.
-    if (controls.active) controls.lockPointer();
+    // The mouse arrow comes back at the finish (see `finish`); hide it again for the new run.
+    if (controls.active) controls.hideCursor();
     this.endRun('restarted');
     this.resetRun();
   }
@@ -506,8 +502,8 @@ export class Game {
       if (!this.shared) void store.saveBest(track.key, best);
     }
     hud.showFinish(time, newBest, tuned);
-    // Free the mouse pointer, so the finish message can be clicked to go to the foyer.
-    controls.freePointer();
+    // Show the mouse arrow, so the finish message can be clicked to go to the foyer.
+    controls.showCursor();
     if (this.shared) {
       void this.sendFinish(this.shared, time, newBest);
       this.askNameAfterFirstFinish(this.shared);
@@ -566,7 +562,7 @@ export class Game {
     this.namingOpen = true;
     const wasActive = controls.active;
     controls.active = false;
-    controls.freePointer();
+    controls.showCursor();
     openNameDialog({
       name: shared.player?.name ?? '',
       firstTime,

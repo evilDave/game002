@@ -28,7 +28,7 @@ describe('isCarTuned', () => {
 
   it('is false when only camera or controls settings are changed', () => {
     CAMERA_CONFIG.viewShortSideM += 1;
-    CONTROLS_CONFIG.mouseSteerPerPx += 0.0001;
+    CONTROLS_CONFIG.keySteerRatePerS += 0.5;
     expect(isCarTuned()).toBe(false);
   });
 

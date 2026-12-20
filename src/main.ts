@@ -188,7 +188,8 @@ if (readout && frameRate) {
       },
       onOpenChange: (open) => {
         controls.active = !open && game.racing;
-        if (open) controls.freePointer();
+        if (open) controls.showCursor();
+        else if (controls.active) controls.hideCursor();
       },
     },
     devGate,
