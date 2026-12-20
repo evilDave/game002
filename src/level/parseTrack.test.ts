@@ -5,13 +5,20 @@ const small = `
 .......
 .A..b..
 .::::C.
+.......
 `;
+
+/** One row of a track, with a ring of grass all round it. */
+function ring(row: string): string {
+  const grass = '.'.repeat(row.length + 2);
+  return [grass, `.${row}.`, grass].join('\n');
+}
 
 describe('parseTrack', () => {
   it('reads the grid size', () => {
     const layout = parseTrack(small);
     expect(layout.columns).toBe(7);
-    expect(layout.rows).toBe(3);
+    expect(layout.rows).toBe(4);
   });
 
   it('lists control points in letter order, with uppercase ones as gates', () => {
@@ -25,33 +32,43 @@ describe('parseTrack', () => {
 
   it('marks gravel cells, and a letter surrounded mostly by gravel as gravel too', () => {
     const layout = parseTrack(`
-:::
-:b:
-:::
-.A.
-.C.`);
-    expect(layout.gravel[0]).toEqual([true, true, true]);
-    expect(layout.gravel[1]).toEqual([true, true, true]);
-    expect(layout.gravel[3]).toEqual([false, false, false]);
+.....
+.:::.
+.:b:.
+.:::.
+..A..
+..C..
+.....`);
+    expect(layout.gravel[1]).toEqual([false, true, true, true, false]);
+    expect(layout.gravel[2]).toEqual([false, true, true, true, false]);
+    expect(layout.gravel[4]).toEqual([false, false, false, false, false]);
   });
 
   it('refuses rows of different lengths', () => {
-    expect(() => parseTrack('A..\n.B')).toThrow(/row 2/);
+    expect(() => parseTrack('.....\n.A...\n..B.\n.....')).toThrow(/row 3/);
   });
 
   it('refuses a gap in the letters', () => {
-    expect(() => parseTrack('A.C')).toThrow(/b/);
+    expect(() => parseTrack(ring('A.C'))).toThrow(/b/);
   });
 
   it('refuses a repeated letter', () => {
-    expect(() => parseTrack('A.b.B')).toThrow(/twice/);
+    expect(() => parseTrack(ring('A.b.B'))).toThrow(/twice/);
   });
 
   it('refuses a finish that is not a gate', () => {
-    expect(() => parseTrack('A.b')).toThrow(/finish/);
+    expect(() => parseTrack(ring('A.b'))).toThrow(/finish/);
   });
 
   it('refuses unknown characters', () => {
-    expect(() => parseTrack('A.#.B')).toThrow(/#/);
+    expect(() => parseTrack(ring('A.#.B'))).toThrow(/#/);
+  });
+
+  it('refuses a track whose outside edge is not all grass', () => {
+    expect(() => parseTrack('.....\n.A.B.\n.....')).not.toThrow();
+    expect(() => parseTrack('.....\n.A.B:\n.....')).toThrow(/edge.*row 2, column 5/);
+    expect(() => parseTrack('.:...\n.A.B.\n.....')).toThrow(/edge.*row 1, column 2/);
+    expect(() => parseTrack('.....\nA..B.\n.....')).toThrow(/edge.*row 2, column 1/);
+    expect(() => parseTrack('.....\n.A.B.\n...:.')).toThrow(/edge.*row 3, column 4/);
   });
 });

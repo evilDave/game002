@@ -43,6 +43,12 @@ export const GROUND_CONFIG = {
     /** How far the kerbs run on past each end of the tight part, metres. */
     extendM: 3,
   },
-  /** Colour around the map's edge, beyond the ground. */
-  outsideColour: [34, 52, 28] as [number, number, number],
+  /**
+   * Size of the square of grass, metres, that repeats beyond the stage to fill any window. Its
+   * pixels are painted once at the ground's resolution (a 1024-pixel square at 10 pixels a metre),
+   * and the stage's own grass follows the same pattern, so the two meet without a seam.
+   */
+  grassTileM: 102.4,
+  /** How far the generated grass reaches from the stage's centre each way, metres. */
+  grassReachM: 3000,
 };

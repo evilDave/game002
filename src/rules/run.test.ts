@@ -9,8 +9,8 @@ import { buildTrack } from './track';
 
 const dt = 1 / 120;
 const settings = { car: CAR_CONFIG, surfaces: SURFACE_CONFIG, countdownSeconds: 3 };
-// A straight road east: start at a, gate B, finish C.
-const track = buildTrack(parseTrack('.a..B..C.'), TRACK_CONFIG);
+// A straight road east, 15 m in from the south fence: start at a, gate B, finish C.
+const track = buildTrack(parseTrack('.........\n.........\n.a..B..C.\n.........'), TRACK_CONFIG);
 const full: CarInput = { ...NO_INPUT, accelerate: true };
 
 function advance(run: RunState, input: CarInput, seconds: number) {
@@ -75,12 +75,58 @@ describe('a run', () => {
     expect(result.cleared).toEqual([]);
     expect(result.run.phase).toBe('running');
   });
+});
 
-  it('keeps the car inside the map', () => {
-    let run = advance(startRun(track, settings), NO_INPUT, 3.1).run;
-    run = { ...run, car: { ...run.car, heading: Math.PI / 2 } };
-    run = advance(run, full, 5).run;
-    expect(run.car.y).toBeLessThanOrEqual(track.heightM);
+describe('the fence round the grid', () => {
+  const { bodyLengthM, bodyWidthM } = CAR_CONFIG;
+
+  /** The car's body corners, metres east and north. */
+  function corners(car: RunState['car']) {
+    const cos = Math.cos(car.heading);
+    const sin = Math.sin(car.heading);
+    return [-1, 1].flatMap((along) =>
+      [-1, 1].map((across) => {
+        const a = (along * bodyLengthM) / 2;
+        const b = (across * bodyWidthM) / 2;
+        return { x: car.x + a * cos - b * sin, y: car.y + a * sin + b * cos };
+      }),
+    );
+  }
+
+  /** A running car on the grass at (x, y), heading `heading`, at `speed` metres a second. */
+  function racing(x: number, y: number, heading: number, speed = 0): RunState {
+    const run = advance(startRun(track, settings), NO_INPUT, 3.1).run;
+    return { ...run, car: { ...run.car, x, y, heading, forwardSpeed: speed } };
+  }
+
+  it('stops the car with its body against the fence', () => {
+    const run = advance(racing(40, 30, Math.PI / 2), full, 5).run;
+    expect(run.car.y).toBeCloseTo(track.heightM - bodyLengthM / 2, 5);
+    expect(run.car.forwardSpeed).toBeCloseTo(0, 1);
+  });
+
+  it('lets the car slide along the fence', () => {
+    // Driven at 20 m/s into the north fence at a glancing angle, the car keeps going east along it.
+    const start = racing(20, track.heightM - 4, Math.PI / 12, 20);
+    const run = advance(start, full, 1).run;
+    expect(run.car.x).toBeGreaterThan(start.car.x + 15);
+    expect(Math.max(...corners(run.car).map((c) => c.y))).toBeCloseTo(track.heightM, 5);
+  });
+
+  it('never lets any corner of the car through, whichever way it is driven at the fence', () => {
+    for (let i = 0; i < 16; i++) {
+      const heading = (i / 16) * Math.PI * 2;
+      let run = racing(track.widthM / 2, track.heightM / 2, heading, 30);
+      for (let step = 0; step < 4 / dt; step++) {
+        run = stepRun(run, { ...full, steer: 1 }, track, settings, dt).run;
+        for (const c of corners(run.car)) {
+          expect(c.x).toBeGreaterThanOrEqual(-1e-9);
+          expect(c.x).toBeLessThanOrEqual(track.widthM + 1e-9);
+          expect(c.y).toBeGreaterThanOrEqual(-1e-9);
+          expect(c.y).toBeLessThanOrEqual(track.heightM + 1e-9);
+        }
+      }
+    }
   });
 });
 
