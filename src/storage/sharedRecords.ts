@@ -92,6 +92,11 @@ export class SharedRecords {
     this.heartbeat.start();
   }
 
+  /** Stops the heartbeat, when the player moves to another stage. */
+  stopHeartbeat(): void {
+    this.heartbeat?.stop();
+  }
+
   /** Sends what is unsent as the page closes. */
   pageClosing(): void {
     const packed = this.outbox.takeUnsent();

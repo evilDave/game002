@@ -33,6 +33,12 @@ export class GatesView {
     this.nextLine.isPickable = false;
   }
 
+  /** Takes the bollards and the line away, for another stage. */
+  dispose(): void {
+    this.bollards.dispose();
+    this.nextLine.dispose(false, true);
+  }
+
   /** Draws the line across the gate to pass next. */
   show(nextGate: number): void {
     const gate = this.track.gates[nextGate];

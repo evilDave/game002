@@ -59,4 +59,12 @@ describe('Heartbeat', () => {
     vi.advanceTimersByTime(60_000);
     expect(beats).toBe(0);
   });
+
+  it('stops beating when stopped, even when the page shows again', () => {
+    heartbeat.start();
+    heartbeat.stop();
+    vi.advanceTimersByTime(90_000);
+    onChange?.();
+    expect(beats).toBe(1);
+  });
 });

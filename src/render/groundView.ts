@@ -3,6 +3,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { GROUND_CONFIG } from '../config/ground';
 import { createRandom } from '../random';
@@ -17,9 +18,14 @@ type Rgb = [number, number, number];
  * Paints the whole ground once, when the track is built: grass, gravel, the road with its
  * shoulders, and the start and finish lines. Each pixel's surfaces go into `surfaces` as it is
  * painted, for the track crew, when its pixels line up with the ground's. Beyond the stage,
- * generated grass reaches as far as any window shows, seamless with the stage's own.
+ * generated grass reaches as far as any window shows, seamless with the stage's own. Returns a
+ * way to take it all away again, for another stage.
  */
-export function createGroundView(scene: Scene, track: Track, surfaces: SurfaceMap): void {
+export function createGroundView(
+  scene: Scene,
+  track: Track,
+  surfaces: SurfaceMap,
+): { dispose(): void } {
   const g = GROUND_CONFIG;
   const ppm = g.pixelsPerMetre;
   const width = Math.round(track.widthM * ppm);
@@ -76,7 +82,13 @@ export function createGroundView(scene: Scene, track: Track, surfaces: SurfaceMa
   ground.material = material;
   ground.isPickable = false;
 
-  createGrassBeyond(scene, track);
+  const grass = createGrassBeyond(scene, track);
+  return {
+    dispose: () => {
+      ground.dispose(false, true);
+      grass.dispose(false, true);
+    },
+  };
 }
 
 /** Grass in light and dark patches, for a place's patch value. */
@@ -90,7 +102,7 @@ function grassFor(patch: number): Rgb {
  * repeated over a large plane under the stage. The ground's patches repeat on the same square
  * (`createPatches`), so where the two meet the patches run on unbroken.
  */
-function createGrassBeyond(scene: Scene, track: Track): void {
+function createGrassBeyond(scene: Scene, track: Track): Mesh {
   const g = GROUND_CONFIG;
   const ppm = g.pixelsPerMetre;
   const tileM = g.grassTileM;
@@ -138,6 +150,7 @@ function createGrassBeyond(scene: Scene, track: Track): void {
   material.specularColor = Color3.Black();
   grass.material = material;
   grass.isPickable = false;
+  return grass;
 }
 
 /** The white start line and the chequered finish line, painted across the road. */

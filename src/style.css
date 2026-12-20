@@ -475,7 +475,41 @@ body.in-foyer.foyer-overlay-hidden .dev-readout {
   letter-spacing: 2px;
 }
 
+.foyer-stage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.stage-name {
+  min-width: 9em;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.stage-step {
+  pointer-events: auto;
+  font:
+    700 26px system-ui,
+    sans-serif;
+  width: 44px;
+  height: 44px;
+  line-height: 1;
+  border-radius: 22px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.stage-step:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
 .race-button {
+  position: relative;
   pointer-events: auto;
   font:
     800 26px system-ui,
@@ -498,6 +532,46 @@ body.touch .race-button {
 
 .race-button:hover {
   background: #ffc247;
+}
+
+/* While a chosen stage is put in place: the button keeps its size and shows a spinner. */
+.race-button .race-loading {
+  display: none;
+}
+
+.race-button.loading {
+  cursor: progress;
+  background: #c98d1a;
+}
+
+.race-button.loading .race-label {
+  visibility: hidden;
+}
+
+.race-button.loading .race-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 20px;
+}
+
+/* Spun by the compositor, so it keeps turning while the ground is painted. */
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 3px solid rgba(17, 17, 17, 0.3);
+  border-top-color: #111;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .foyer-hint {

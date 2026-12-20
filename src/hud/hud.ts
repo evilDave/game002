@@ -29,6 +29,9 @@ export class Hud {
   private readonly foyerBest: HTMLElement;
   private readonly foyerBestTime: HTMLElement;
   private readonly foyerName: HTMLButtonElement;
+  private readonly stageName: HTMLElement;
+  private readonly stageButtons: HTMLElement[];
+  private readonly raceButton: HTMLButtonElement;
   private readonly recentList: HTMLElement;
   private recentRuns: readonly RecentRun[] = [];
   private readonly foyerAdmin: HTMLElement;
@@ -42,6 +45,8 @@ export class Hud {
   onRace: () => void = () => {};
   /** Called when the finish message is clicked or tapped, which goes back to the foyer. */
   onFinishTapped: () => void = () => {};
+  /** Called when the player asks for the previous stage (-1) or the next (1). */
+  onStageStep: (step: 1 | -1) => void = () => {};
 
   constructor() {
     const root = element('div', 'hud');
@@ -60,7 +65,12 @@ export class Hud {
       <div class="hud-steering"><div class="hud-steering-centre"></div><div class="hud-steering-marker" data-id="steer"></div></div>
       <div class="foyer" data-id="foyer">
         <h1 data-id="title">${TEXTS.title}</h1>
-        <button class="race-button" data-id="race">${TEXTS.raceButton}</button>
+        <div class="foyer-stage">
+          <button class="stage-step" data-id="stage-previous" title="${TEXTS.previousStageHelp}">${TEXTS.previousStage}</button>
+          <span class="stage-name" data-id="stage-name"></span>
+          <button class="stage-step" data-id="stage-next" title="${TEXTS.nextStageHelp}">${TEXTS.nextStage}</button>
+        </div>
+        <button class="race-button" data-id="race"><span class="race-label">${TEXTS.raceButton}</span><span class="race-loading"><span class="spinner"></span>${TEXTS.loadingStage}</span></button>
         <p class="foyer-hint desktop-only">${TEXTS.raceKeyHint}</p>
         ${TEXTS.controlsHelp.map((line) => `<p class="foyer-help desktop-only">${line}</p>`).join('')}
         ${TEXTS.touchHelp.map((line) => `<p class="foyer-help touch-only">${line}</p>`).join('')}
@@ -115,7 +125,19 @@ export class Hud {
       this.foyerName.blur();
       this.onEditName();
     });
-    const race = find('race');
+    this.stageName = find('stage-name');
+    const previous = find('stage-previous');
+    const next = find('stage-next');
+    this.stageButtons = [previous, next];
+    previous.addEventListener('click', () => {
+      previous.blur();
+      this.onStageStep(-1);
+    });
+    next.addEventListener('click', () => {
+      next.blur();
+      this.onStageStep(1);
+    });
+    const race = (this.raceButton = find('race') as HTMLButtonElement);
     race.addEventListener('click', () => {
       race.blur();
       this.onRace();
@@ -146,6 +168,18 @@ export class Hud {
     this.foyerName.style.display = shared ? '' : 'none';
     // With shared records the player's best is on the leaderboard.
     this.foyerBest.style.display = shared ? 'none' : '';
+  }
+
+  /** Names the stage in the foyer, with arrows to change it when there is more than one. */
+  showStage(name: string, choosable: boolean): void {
+    this.stageName.textContent = name;
+    for (const button of this.stageButtons) button.style.visibility = choosable ? '' : 'hidden';
+  }
+
+  /** While a chosen stage is being put in place, the Race button says so and cannot be pressed. */
+  showStageLoading(loading: boolean): void {
+    this.raceButton.disabled = loading;
+    this.raceButton.classList.toggle('loading', loading);
   }
 
   /** Shows the foyer, with its overlay, or the race's HUD. */

@@ -16,8 +16,9 @@ const SHADOW_HEIGHT_M = 0.06;
  * The low post-and-rail fence round the stage, just outside the grid's edge, where the car stops
  * (see `src/rules/run.ts`). The rails face inwards, so the car's body meets them at the edge.
  * Built once, as three meshes each drawn many times: the rails, the posts and all their shadows.
+ * Returns a way to take it away again, for another stage.
  */
-export function createFenceView(scene: Scene, track: Track): void {
+export function createFenceView(scene: Scene, track: Track): { dispose(): void } {
   const f = FENCE_CONFIG;
   const [shadowEast, shadowNorth] = f.shadowOffsetPerMetreM;
   const rails: Matrix[] = [];
@@ -94,20 +95,30 @@ export function createFenceView(scene: Scene, track: Track): void {
     m.specularColor = Color3.Black();
     return m;
   };
-  drawMany(CreateBox('fence-rail', { size: 1 }, scene), wood('fence-rail', f.railColour), rails);
-  drawMany(CreateBox('fence-post', { size: 1 }, scene), wood('fence-post', f.postColour), posts);
+  const meshes = [
+    drawMany(CreateBox('fence-rail', { size: 1 }, scene), wood('fence-rail', f.railColour), rails),
+    drawMany(CreateBox('fence-post', { size: 1 }, scene), wood('fence-post', f.postColour), posts),
+  ];
   const shadowMaterial = new StandardMaterial('fence-shadow', scene);
   shadowMaterial.diffuseColor = Color3.Black();
   shadowMaterial.disableLighting = true;
   shadowMaterial.alpha = f.shadowAlpha;
-  drawMany(CreateGround('fence-shadow', { width: 1, height: 1 }, scene), shadowMaterial, shadows);
+  meshes.push(
+    drawMany(CreateGround('fence-shadow', { width: 1, height: 1 }, scene), shadowMaterial, shadows),
+  );
+  return {
+    dispose: () => {
+      for (const mesh of meshes) mesh.dispose(false, true);
+    },
+  };
 }
 
 /** Draws a one-metre mesh once for each placing, all in one go. */
-function drawMany(mesh: Mesh, material: StandardMaterial, placings: Matrix[]): void {
+function drawMany(mesh: Mesh, material: StandardMaterial, placings: Matrix[]): Mesh {
   mesh.material = material;
   mesh.isPickable = false;
   const buffer = new Float32Array(placings.length * 16);
   placings.forEach((m, i) => m.copyToArray(buffer, i * 16));
   mesh.thinInstanceSetBuffer('matrix', buffer, 16);
+  return mesh;
 }

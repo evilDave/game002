@@ -55,6 +55,12 @@ export class BollardsView {
     this.shadows.thinInstanceSetBuffer('matrix', this.shadowPlacings, 16, false);
   }
 
+  /** Takes the bollards and their shadows away, for another stage. */
+  dispose(): void {
+    this.bollards.dispose(false, true);
+    this.shadows.dispose(false, true);
+  }
+
   /** Places the bollards that have moved since the last call. */
   show(bollards: readonly Bollard[]): void {
     let changed = false;

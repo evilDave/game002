@@ -5,13 +5,8 @@ import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { API_BASE } from '../shared/protocol';
-import { SurfaceMap } from '../shared/surfaceMap';
 import { adminSession } from './admin/session';
-import { TRACK_CREW_CONFIG } from './config/crew';
-import { GROUND_CONFIG } from './config/ground';
-import { MARKS_CONFIG } from './config/marks';
 import { RENDERING_CONFIG } from './config/rendering';
-import { TRACK_CONFIG } from './config/track';
 import { DEV_MENU_ACCESS, DevGate } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
 import { applySavedDevSettings, hasSavedDevSettings } from './dev/devSettings';
@@ -27,17 +22,13 @@ import { createMuteButton } from './hud/muteButton';
 import { Controls } from './input/controls';
 import { LookControls } from './input/lookControls';
 import { PageZoomGuard } from './input/pageZoom';
-import { parseTrack } from './level/parseTrack';
+import { chosenStage, playerStages, stepStage } from './level/stageChoice';
+import { TRACKS, type TrackEntry } from './level/tracks';
 import { CarView } from './render/carView';
-import { createFenceView } from './render/fenceView';
 import { EffectsView } from './render/effectsView';
 import { FollowCamera } from './render/followCamera';
-import { GatesView } from './render/gatesView';
-import { KerbView } from './render/kerbView';
-import { createGroundView } from './render/groundView';
-import { MarkLayer } from './render/markLayer';
-import { createGroundSampler, surfaceShares } from './rules/ground';
-import { buildTrack } from './rules/track';
+import { createStageView } from './render/stageView';
+import type { Track } from './rules/track';
 import { BrowserRecordStore } from './storage/browserRecords';
 import { playerKey } from './storage/player';
 import { ServerClient } from './storage/serverClient';
@@ -69,38 +60,12 @@ sky.intensity = RENDERING_CONFIG.skyLightIntensity;
 const sun = new DirectionalLight('sun', new Vector3(-0.4, -1, 0.5), scene);
 sun.intensity = RENDERING_CONFIG.sunIntensity;
 
-const track = buildTrack(parseTrack((await devTrack(devGate)).text), TRACK_CONFIG);
-const layerOptions = {
-  widthM: track.widthM,
-  heightM: track.heightM,
-  pixelsPerMetre: MARKS_CONFIG.pixelsPerMetre,
-  tileSizePx: MARKS_CONFIG.tileSizePx,
-  tyreWidthM: MARKS_CONFIG.tyreWidthM,
-};
-// Where the tarmac and gravel are, for the track crew: recorded as the ground is painted, or,
-// should the ground's pixels not line up with the marks', worked out per tile when needed.
-const ground = createGroundSampler(track, GROUND_CONFIG);
-const surfaces = new SurfaceMap(layerOptions, (x, y) => surfaceShares(ground(x, y)));
-createGroundView(scene, track, surfaces);
-createFenceView(scene, track);
-const allMarks = new MarkLayer(
-  scene,
-  { ...layerOptions, name: 'all-marks', heightAboveGroundM: 0.02 },
-  { surfaces, settings: TRACK_CREW_CONFIG },
-);
-// The kerbs show above every run's marks, and under the best and record lines.
-const kerbs = new KerbView(scene, track, 0.025);
-// The player's own best goes under the record's line, which is the brighter of the two.
-const bestMarks = new MarkLayer(scene, {
-  ...layerOptions,
-  name: 'best-marks',
-  heightAboveGroundM: 0.03,
-});
-const recordMarks = new MarkLayer(scene, {
-  ...layerOptions,
-  name: 'record-marks',
-  heightAboveGroundM: 0.04,
-});
+/** The stage chosen in the foyer, remembered between visits. */
+const STAGE_KEY = 'game002.stage';
+// The dev menu's test bend, when chosen, is the only stage; otherwise the players' stages.
+const testTrack = await devTrack(devGate);
+const stages = testTrack ? [testTrack] : playerStages(TRACKS);
+let stage = createStageView(scene, chosenStage(stages, localStorage.getItem(STAGE_KEY)));
 
 const browserStore = new BrowserRecordStore();
 const hud = new Hud();
@@ -118,45 +83,100 @@ for (const type of ['pointerdown', 'keydown']) {
 }
 
 const game = new Game({
-  track,
+  stage,
   hud,
   controls,
   carView: new CarView(scene),
   effects: new EffectsView(scene),
-  gatesView: new GatesView(scene, track),
   camera: new FollowCamera(scene, engine),
-  look: new LookControls(canvas, track),
+  look: new LookControls(canvas, stage.track),
   audio: () => sound.start(),
-  allMarks,
-  bestMarks,
-  recordMarks,
   store: browserStore,
   carTuned: isCarTuned,
 });
 hud.onEditName = () => game.editName();
-void loadRecords();
+hud.showStage(stage.entry.name, stages.length > 1);
+hud.onStageStep = (step) => chooseStage(step);
+controls.onStageStep = (step) => chooseStage(step);
+/** The records server, or null when it does not answer at start. */
+const connecting = ServerClient.connect(playerKey());
+void loadRecords(stage.track);
+
+/** A stage chosen in the foyer and still to be put in place, or null. */
+let wanted: TrackEntry | null = null;
+
+/**
+ * In the foyer, chooses the previous or next stage. Its name shows at once, with the Race button
+ * loading, and the stage itself follows (see `putWantedStage`). Choosing again before it is in
+ * place moves on from the one chosen, and only the last is built.
+ */
+function chooseStage(step: 1 | -1): void {
+  if (game.racing || stages.length < 2) return;
+  const entry = stepStage(stages, (wanted ?? stage.entry).id, step);
+  localStorage.setItem(STAGE_KEY, entry.id);
+  hud.showStage(entry.name, true);
+  const building = wanted !== null;
+  wanted = entry;
+  if (building) return;
+  game.loadingStage = true;
+  hud.showStageLoading(true);
+  void putWantedStage();
+}
+
+/**
+ * Puts the chosen stage in place of this one, without reloading: the stage left keeps its marks,
+ * and the new one's records are loaded. Painting a stage's ground holds up the page for a moment,
+ * so the loading sign is given two frames to show first.
+ */
+async function putWantedStage(): Promise<void> {
+  await nextFrame();
+  await nextFrame();
+  const entry = wanted!;
+  wanted = null;
+  if (entry.id !== stage.entry.id) {
+    const left = stage;
+    stage = createStageView(scene, entry);
+    if (!marksShown) showMarks(false);
+    void game.setStage(stage).finally(() => left.dispose());
+    void loadRecords(stage.track);
+  }
+  game.loadingStage = false;
+  hud.showStageLoading(false);
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/** Whether the dev menu shows the tyre marks, which carries over to a stage chosen later. */
+let marksShown = true;
+
+function showMarks(visible: boolean): void {
+  marksShown = visible;
+  for (const layer of [stage.allMarks, stage.bestMarks, stage.recordMarks]) layer.visible = visible;
+}
 
 /**
  * Plays with the shared records when the records server answers, and with the records kept in
  * the browser otherwise (for example on GitHub Pages, or with no connection).
  */
-async function loadRecords(): Promise<void> {
-  const client = await ServerClient.connect(playerKey());
+async function loadRecords(track: Track): Promise<void> {
+  const client = await connecting;
   if (!client) {
     await game.loadRecords();
     return;
   }
   try {
-    await sendBrowserBestOnce(client);
+    await sendBrowserBestOnce(client, track);
     await game.loadShared(new SharedRecords(client, track.key));
   } catch (error) {
     console.warn('Shared records could not be loaded; playing with the browser’s', error);
-    await game.loadRecords();
+    if (game.stage.track === track) await game.loadRecords();
   }
 }
 
 /** A best kept in the browser before records were shared is sent to the server, once. */
-async function sendBrowserBestOnce(client: ServerClient): Promise<void> {
+async function sendBrowserBestOnce(client: ServerClient, track: Track): Promise<void> {
   const sentKey = `game002.sentBrowserBest.${track.key}`;
   if (localStorage.getItem(sentKey)) return;
   const best = await browserStore.loadBest(track.key);
@@ -183,12 +203,10 @@ void devGate.check().then((admin) => {
       RENDERING_CONFIG.resolutionShare = share;
       applyResolution();
     },
-    showMarks: (visible) => {
-      for (const layer of [allMarks, bestMarks, recordMarks]) layer.visible = visible;
-    },
+    showMarks,
     onTuned: (tunable) => {
       if (tunable.section === LINES_SECTION) game.redrawLines();
-      if (tunable.section === CREW_SECTION) kerbs.build();
+      if (tunable.section === CREW_SECTION) stage.kerbs.build();
     },
     onOpenChange: (open) => {
       controls.active = !open && game.racing;
@@ -216,4 +234,4 @@ window.addEventListener('resize', () => {
 });
 
 // For testing in the browser's console during development only.
-if (import.meta.env.DEV) Object.assign(window, { game002: { scene, engine, game, track } });
+if (import.meta.env.DEV) Object.assign(window, { game002: { scene, engine, game } });

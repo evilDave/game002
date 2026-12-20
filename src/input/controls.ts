@@ -23,6 +23,8 @@ export class Controls {
   onDone: () => void = () => {};
   /** Called when the mute key is pressed. */
   onMute: () => void = () => {};
+  /** Called when a key asks for the previous stage (-1) or the next (1). */
+  onStageStep: (step: 1 | -1) => void = () => {};
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -37,6 +39,8 @@ export class Controls {
       if (this.is('foyer', event.code)) this.onFoyer();
       if (this.is('done', event.code)) this.onDone();
       if (this.is('mute', event.code)) this.onMute();
+      if (this.is('previousStage', event.code)) this.onStageStep(-1);
+      if (this.is('nextStage', event.code)) this.onStageStep(1);
       if (Object.values(CONTROLS_CONFIG.keys).flat().includes(event.code)) event.preventDefault();
       this.held.add(event.code);
     });

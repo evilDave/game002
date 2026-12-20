@@ -2,6 +2,10 @@ import { forgetDevSettings, loadDevSettings, saveDevSettings } from './devSettin
 import { FRAME_RATE_READOUT_CONFIG } from '../config/frameRateReadout';
 import { RENDERING_CONFIG } from '../config/rendering';
 import { TRACKS } from '../level/tracks';
+
+/** Tracks only for testing, which the dev menu offers in place of the stage chosen in the foyer. */
+const DEV_TRACKS = TRACKS.filter((entry) => entry.devOnly);
+const STAGE_CHOSEN_IN_FOYER = 'The stage chosen in the foyer';
 import type { SlideTest } from '../rules/slideTest';
 import { STANDARD_VALUES, TUNABLES, type Tunable } from './tunables';
 
@@ -93,10 +97,10 @@ export function createDevMenu(actions: DevActions): DevMenu {
       <button data-id="reset">Reset everything</button>
       <button data-id="crew">Run the crew now</button>
     </div>
-    <label class="dev-track">Track <select data-id="track">${TRACKS.map(
+    <label class="dev-track">Track <select data-id="track"><option value="">${STAGE_CHOSEN_IN_FOYER}</option>${DEV_TRACKS.map(
       (entry) => `<option value="${entry.id}">${entry.name}</option>`,
     ).join('')}</select></label>
-    <p class="dev-note">Choosing a track reloads the game on it.</p>
+    <p class="dev-note">Choosing a track reloads the game on it. Players choose stages in the foyer.</p>
     <label class="dev-check"><input type="checkbox" data-id="readout"> Show the handling and page zoom readout</label>
     <label class="dev-check"><input type="checkbox" data-id="frame-rate"> Show the frame rate</label>
     <label class="dev-track">Drawing resolution <select data-id="resolution">${FRAME_RATE_READOUT_CONFIG.resolutionChoices
@@ -135,11 +139,9 @@ export function createDevMenu(actions: DevActions): DevMenu {
   });
 
   const track = panel.querySelector<HTMLSelectElement>('[data-id="track"]')!;
-  track.value = TRACKS.some((entry) => entry.id === settings.trackId)
-    ? settings.trackId!
-    : TRACKS[0].id;
+  track.value = DEV_TRACKS.some((entry) => entry.id === settings.trackId) ? settings.trackId! : '';
   track.addEventListener('change', () => {
-    settings.trackId = track.value === TRACKS[0].id ? undefined : track.value;
+    settings.trackId = track.value || undefined;
     saveDevSettings(settings);
     location.reload();
   });
