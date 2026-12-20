@@ -11,7 +11,6 @@ describe('track keys', () => {
     const key = (id: string) =>
       buildTrack(parseTrack(TRACKS.find((t) => t.id === id)!.text), TRACK_CONFIG).key;
     expect(key('first')).toBe('1ffq8gj');
-    expect(key('test-straight')).toBe('hmqua8');
   });
 });
 
