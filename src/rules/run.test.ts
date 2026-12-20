@@ -33,6 +33,13 @@ describe('a run', () => {
     expect(run.elapsed).toBe(0);
   });
 
+  it('stands a bollard at each gate post at every start', () => {
+    const run = startRun(track, settings);
+    expect(run.bollards).toHaveLength(track.gates.length * 2);
+    expect(run.bollards.every((b) => b.phase === 'standing')).toBe(true);
+    expect(run.bollards[0]).toMatchObject(track.gates[0].a);
+  });
+
   it('starts the clock at the end of the countdown', () => {
     const run = advance(startRun(track, settings), full, 4).run;
     expect(run.phase).toBe('running');
@@ -157,6 +164,24 @@ describe('passing a gate', () => {
   it('counts a wheel crossing the line while the car’s centre passes outside a post', () => {
     const y = postY + halfTrack - 0.2;
     expect(clearedRolling(rollingAt(y), 1)).toEqual([0]);
+  });
+
+  it('throws aside a post’s bollard the car hits, and the car goes on as if it were not there', () => {
+    const y = postY + halfTrack - 0.2;
+    let run = rollingAt(y);
+    let bare: RunState = { ...run, bollards: [] };
+    const cleared: number[] = [];
+    for (let i = 0; i < 120; i++) {
+      const step = stepRun(run, NO_INPUT, wide, settings, dt);
+      run = step.run;
+      bare = stepRun(bare, NO_INPUT, wide, settings, dt).run;
+      if (step.clearedGate !== null) cleared.push(step.clearedGate);
+    }
+    expect(cleared).toEqual([0]);
+    expect(run.car).toEqual(bare.car);
+    const hit = run.bollards.filter((b) => b.phase !== 'standing');
+    expect(hit).toHaveLength(1);
+    expect(hit[0].x).toBeGreaterThan(gate.a.x);
   });
 
   it('does not count the car passing wholly outside a post', () => {

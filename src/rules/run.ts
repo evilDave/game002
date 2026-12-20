@@ -1,3 +1,4 @@
+import { BOLLARDS_CONFIG } from '../config/bollards';
 import type { CarConfig } from '../config/car';
 import type { Surface, SurfaceSettings } from '../config/surfaces';
 import {
@@ -11,6 +12,7 @@ import {
   type CarState,
   type WheelState,
 } from './car';
+import { standBollards, stepBollards, type Bollard } from './bollards';
 import { segmentCrossing } from './geometry';
 import type { Gate, Track } from './track';
 
@@ -28,6 +30,8 @@ export interface RunState {
   /** The run's time, seconds, once finished. */
   finishTime: number | null;
   car: CarState;
+  /** The gate posts' bollards: all standing at the start, each thrown aside if the car hits it. */
+  bollards: Bollard[];
 }
 
 export interface RunSettings {
@@ -55,6 +59,7 @@ export function startRun(track: Track, settings: RunSettings): RunState {
     nextGate: 0,
     finishTime: null,
     car: carAtRest(track.start.x, track.start.y, track.start.heading),
+    bollards: standBollards(track.gates),
   };
 }
 
@@ -102,6 +107,8 @@ export function stepRun(
   const moved = movingTime > 0 ? stepCar(run.car, carInput, world, settings.car, movingTime) : null;
   const stepped = moved ?? { car: run.car, wheels: wheelsAtRest(run.car, world, settings.car) };
   const car = keepInsideFence(stepped.car, track, settings.car);
+  // The car feels nothing from a bollard it hits: only the bollard moves.
+  const bollards = stepBollards(run.bollards, car, settings.car, track, BOLLARDS_CONFIG, dt);
 
   let nextGate = run.nextGate;
   let finishTime = run.finishTime;
@@ -123,7 +130,7 @@ export function stepRun(
   }
 
   return {
-    run: { phase, countdownRemaining, elapsed, nextGate, finishTime, car },
+    run: { phase, countdownRemaining, elapsed, nextGate, finishTime, car, bollards },
     wheels: stepped.wheels,
     axles: moved && { front: moved.front, rear: moved.rear },
     clearedGate,
