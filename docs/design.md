@@ -75,7 +75,7 @@ Each milestone is small and playable.
 1. **One hand-made stage.** Drive the first stage against the clock, with gates, tyre marks from
    every run, the best run's line in amber, and the best time, all kept across reloads.
 2. **Shared records.** The game and its records server on Cloudflare
-   (https://game002.davidkclark.workers.dev): everyone's tyre marks on one picture per stage, a
+   (https://game002.da5id.workers.dev): everyone's tyre marks on one picture per stage, a
    leaderboard of names and best times, and each player's best line with the record line beside
    it. The GitHub Pages copy plays with records kept in the browser.
 

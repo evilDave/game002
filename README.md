@@ -3,7 +3,7 @@
 A top-down rally time trial where every run you have ever driven stays on the ground as tyre marks, and your best line shows apart from the rest. Built with [Vite](https://vite.dev), TypeScript and
 [Babylon.js](https://www.babylonjs.com).
 
-Play it at https://game002.davidkclark.workers.dev. The preview of the latest work, with records
+Play it at https://game002.da5id.workers.dev. The preview of the latest work, with records
 kept in the browser, is at https://evildave.github.io/game002/.
 
 ## Getting started
@@ -126,7 +126,7 @@ released by hand.
   template), `CLOUDFLARE_ACCOUNT_ID`, and `ADMIN_PASSWORD`, the admin page's password (see
   [Admin passwords](#admin-passwords)), which each deploy passes to Cloudflare. Without it the
   deploy stops before building, and nothing is deployed.
-  The game is then at https://game002.davidkclark.workers.dev.
+  The game is then at https://game002.da5id.workers.dev.
 - **GitHub Pages, the preview, with records kept in each browser.** Every push to `main` runs the
   same checks and the build ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then
   deploys to https://evildave.github.io/game002/. If any check fails, the preview is left as it

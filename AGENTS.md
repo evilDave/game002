@@ -10,7 +10,7 @@ wins where the two differ.
 ## This game
 
 - Design: [docs/design.md](docs/design.md). Requirements already built are in `openspec/specs/`.
-- Released with shared records at https://game002.davidkclark.workers.dev, by hand from GitHub's
+- Released with shared records at https://game002.da5id.workers.dev, by hand from GitHub's
   Actions tab ("Deploy to Cloudflare"), once merged work has been tried on the preview. The
   preview, with records in the browser and the dev menu open, is at
   https://evildave.github.io/game002/, deployed on every push to `main`.
