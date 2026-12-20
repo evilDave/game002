@@ -14,7 +14,7 @@ interface DevSettings {
   frameRate: boolean;
   /** Changed tunable values, by tunable id. */
   values: Record<string, number>;
-  /** The track to play, by id, when not the first (see `devTrack`). */
+  /** A track only for testing to play, by id, in place of the foyer's choice (see `devTrack`). */
   trackId?: string;
 }
 

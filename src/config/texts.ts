@@ -2,7 +2,14 @@
 export const TEXTS = {
   title: 'game002',
   raceButton: 'Race',
+  /** The foyer's buttons for choosing the stage, and their tooltips. */
+  previousStage: '‹',
+  nextStage: '›',
+  previousStageHelp: 'Previous stage (,)',
+  nextStageHelp: 'Next stage (.)',
   raceKeyHint: 'or press Enter',
+  /** On the Race button while a stage chosen in the foyer is being put in place. */
+  loadingStage: 'Loading…',
   lookHelp: 'Drag or use the arrow keys to look around · wheel or + − to zoom · Esc hides this',
   touchLookHelp: 'Drag to look around · pinch to zoom',
   controlsHelp: [

@@ -34,6 +34,13 @@ export class Heartbeat {
     this.restart();
   }
 
+  /** Stops beating, as when the player moves to another stage. */
+  stop(): void {
+    this.started = false;
+    clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
   private restart(): void {
     clearInterval(this.timer);
     this.timer = undefined;

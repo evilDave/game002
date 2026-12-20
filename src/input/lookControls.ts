@@ -30,7 +30,8 @@ export class LookControls {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly stage: Stage,
+    /** The stage looked at, which changes when another is chosen. */
+    public stage: Stage,
   ) {
     canvas.addEventListener('pointerdown', (event) => {
       if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;

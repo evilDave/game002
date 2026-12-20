@@ -3,13 +3,13 @@ import type { DevGate } from './devAccess';
 import { loadDevSettings } from './devSettings';
 
 /**
- * The track to play: the first, unless the dev menu chose another (such as the test bend) and
- * the dev menu may open here. Behind the admin password that means asking the server first, which
- * happens only when this browser has chosen another track.
+ * A track only for testing (such as the test bend) that the dev menu chose to play in place
+ * of the stage chosen in the foyer, if the dev menu may open here; otherwise null. Behind the
+ * admin password that means asking the server first, which happens only when this browser has
+ * chosen such a track.
  */
-export async function devTrack(gate: DevGate): Promise<TrackEntry> {
-  const first = TRACKS[0];
-  const chosen = TRACKS.find((entry) => entry.id === loadDevSettings().trackId);
-  if (!chosen || chosen === first) return first;
-  return (await gate.check()) ? chosen : first;
+export async function devTrack(gate: DevGate): Promise<TrackEntry | null> {
+  const chosen = TRACKS.find((entry) => entry.devOnly && entry.id === loadDevSettings().trackId);
+  if (!chosen) return null;
+  return (await gate.check()) ? chosen : null;
 }

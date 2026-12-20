@@ -23,6 +23,9 @@ export const CONTROLS_CONFIG = {
     down: ['ArrowDown'],
     zoomIn: ['Equal', 'NumpadAdd'],
     zoomOut: ['Minus', 'NumpadSubtract'],
+    /** In the foyer, the previous and next stage: the keys marked < and >. */
+    previousStage: ['Comma'],
+    nextStage: ['Period'],
     mute: ['KeyM'],
   },
 };

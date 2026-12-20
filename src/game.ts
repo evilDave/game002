@@ -21,8 +21,8 @@ import type { LookControls } from './input/lookControls';
 import type { CarView } from './render/carView';
 import type { EffectsView } from './render/effectsView';
 import type { FollowCamera } from './render/followCamera';
-import type { GatesView } from './render/gatesView';
 import type { MarkLayer } from './render/markLayer';
+import type { StageView } from './render/stageView';
 import type { RecentRun, RunEnding, RunLogRequest } from '../shared/protocol';
 import { lineAlpha, ownLineStyle, type LineStyle } from './rules/lines';
 import type { CarInput, CarState, WheelState } from './rules/car';
@@ -43,7 +43,6 @@ import { emitEffects, newEffectEmitter, type EffectSpawn } from './rules/wheelEf
 import { createRandom, randomSeed } from './random';
 import { slideTestCar, type SlideTest } from './rules/slideTest';
 import { addSplit, compareSplit, splitOpacity, splitsForGates } from './rules/splits';
-import type { Track } from './rules/track';
 import type { BestRun, RecordStore } from './storage/records';
 import { recordSplits, type SharedRecords, type SharedView } from './storage/sharedRecords';
 
@@ -51,24 +50,18 @@ import { recordSplits, type SharedRecords, type SharedView } from './storage/sha
 const NAME_ASKED_KEY = 'game002.nameAsked';
 
 export interface GameParts {
-  track: Track;
+  /** The stage on screen; `setStage` changes it. */
+  stage: StageView;
   hud: Hud;
   controls: Controls;
   carView: CarView;
   /** Dust, smoke, stones and turf thrown up by the wheels. */
   effects: EffectsView;
-  gatesView: GatesView;
   camera: FollowCamera;
   /** Looking around the stage in the foyer. */
   look: LookControls;
   /** The page's sound, made or woken up on the player's first click, tap or key. */
   audio: () => { context: AudioContext; destination: AudioNode };
-  /** Every run's marks, built up over all runs. */
-  allMarks: MarkLayer;
-  /** The player's best run's marks, drawn apart. */
-  bestMarks: MarkLayer;
-  /** The record run's marks, when someone else holds the record. */
-  recordMarks: MarkLayer;
   /** Records kept in the browser, used when there is no server. */
   store: RecordStore;
   /** Whether a dev-menu setting has changed the car, so that a finish is not a best. */
@@ -118,6 +111,8 @@ export class Game {
   private holdsRecord = false;
   /** How the tyres used their grip in the last physics step, for the dev menu's readout. */
   private axles: RunStep['axles'] = null;
+  /** True while a stage chosen in the foyer is being put in place: no race until it is. */
+  loadingStage = false;
   /** True once the dev menu has thrown the car this run, so its time counts as a tuned car's. */
   private thrown = false;
   /** The player's latest runs on this track, newest first, shown in the foyer. */
@@ -125,12 +120,13 @@ export class Game {
 
   constructor(private readonly parts: GameParts) {
     const { controls, hud, look, carView } = parts;
-    this.run = startRun(parts.track, this.settings());
+    this.run = startRun(parts.stage.track, this.settings());
     carView.update(this.run.car);
     carView.setVisible(false);
-    parts.gatesView.show(0);
-    hud.showGates(0, parts.track.gates.length);
+    parts.stage.gatesView.show(0);
+    hud.showGates(0, parts.stage.track.gates.length);
     look.enabled = true;
+    look.stage = parts.stage.track;
     look.showHome(parts.camera.startView(this.run.car));
     controls.onRestart = () => {
       if (this.mode === 'race') this.restart();
@@ -152,14 +148,54 @@ export class Game {
     });
   }
 
+  /** The stage on screen. */
+  get stage(): StageView {
+    return this.parts.stage;
+  }
+
+  /**
+   * Puts another stage in place of this one, in the foyer, and shows its start line. Its records
+   * are loaded next, with `loadRecords` or `loadShared`. Resolves once the marks of the stage
+   * left are kept (saved in the browser, or on their way to the server), so its view can go.
+   */
+  async setStage(stage: StageView): Promise<void> {
+    if (this.mode !== 'foyer') return;
+    const { hud, look, camera } = this.parts;
+    const left = this.parts.stage;
+    const leftShared = this.shared;
+    window.clearTimeout(this.saveTimer);
+    this.parts.stage = stage;
+    this.shared = null;
+    this.best = null;
+    this.recordLine = null;
+    this.recordSplits = null;
+    this.holdsRecord = false;
+    hud.showBest(null);
+    hud.showBoard({ top: [], you: null });
+    this.showRecentRuns([]);
+    this.resetRun();
+    look.stage = stage.track;
+    look.showHome(camera.startView(this.run.car));
+    if (leftShared) {
+      leftShared.stopHeartbeat();
+      await leftShared.outbox.endRun().catch(() => undefined);
+    } else {
+      await this.saveMarks(left);
+    }
+  }
+
   /** Loads the marks and best run kept in the browser, for playing without the server. */
   async loadRecords(): Promise<void> {
-    const { store, track, allMarks, hud } = this.parts;
+    const { store, hud } = this.parts;
+    const stage = this.parts.stage;
+    const { track, allMarks } = stage;
     const [best, tiles, recent] = await Promise.all([
       store.loadBest(track.key),
       store.loadMarkTiles(track.key),
       store.loadRecentRuns(track.key),
     ]);
+    // Another stage was chosen meanwhile.
+    if (stage !== this.parts.stage) return;
     await allMarks.restore(tiles);
     await this.catchUpCrew();
     this.setBest(best);
@@ -170,6 +206,8 @@ export class Game {
   /** Loads this track's shared records from the server, and keeps them from now on. */
   async loadShared(shared: SharedRecords): Promise<void> {
     const view = await shared.load();
+    // Another stage was chosen meanwhile.
+    if (shared.track !== this.parts.stage.track.key) return;
     this.shared = shared;
     this.parts.hud.showShared(true);
     this.parts.hud.showPlayerName(shared.player?.name ?? '');
@@ -188,7 +226,7 @@ export class Game {
 
   /** Starts a race from the foyer. */
   race(): void {
-    if (this.mode === 'race' || this.namingOpen) return;
+    if (this.mode === 'race' || this.namingOpen || this.loadingStage) return;
     const { hud, controls, carView, look } = this.parts;
     const sound = this.parts.audio();
     this.beep ??= new CountdownBeep(sound.context, sound.destination);
@@ -246,7 +284,8 @@ export class Game {
 
   /** Puts the car back on the start line for a new run, before its countdown. */
   private resetRun(): void {
-    const { track, camera, gatesView, hud, controls } = this.parts;
+    const { camera, hud, controls } = this.parts;
+    const { track, gatesView } = this.parts.stage;
     this.run = startRun(track, this.settings());
     this.finishedAt = null;
     this.thrown = false;
@@ -268,7 +307,8 @@ export class Game {
   }
 
   async clearRecords(): Promise<void> {
-    const { store, track, allMarks, bestMarks, recordMarks, hud } = this.parts;
+    const { store, hud } = this.parts;
+    const { track, allMarks, bestMarks, recordMarks } = this.parts.stage;
     if (this.shared) await this.shared.clear();
     else await store.clear(track.key);
     allMarks.clear();
@@ -294,14 +334,14 @@ export class Game {
       this.showShared(await this.shared.runCrew());
       return;
     }
-    this.parts.allMarks.maintain(1);
+    this.parts.stage.allMarks.maintain(1);
     localStorage.setItem(this.crewVisitKey(), String(Date.now()));
     await this.saveMarks();
   }
 
   /** Where the browser keeps when the crew last visited its picture of this track. */
   private crewVisitKey(): string {
-    return `game002.crewVisit.${this.parts.track.key}`;
+    return `game002.crewVisit.${this.parts.stage.track.key}`;
   }
 
   /**
@@ -313,14 +353,14 @@ export class Game {
     const now = Date.now();
     const visits = crewVisitsDue(kept === null ? undefined : Number(kept), now, TRACK_CREW_CONFIG);
     if (visits === 0) return;
-    this.parts.allMarks.maintain(visits);
+    this.parts.stage.allMarks.maintain(visits);
     localStorage.setItem(this.crewVisitKey(), String(now));
     await this.saveMarks();
   }
 
   /** Dev menu: throws the car into a slide test. False if there is no such ground near it. */
   throwCar(where: SlideTest['where']): boolean {
-    const car = slideTestCar(this.run.car, this.parts.track, CAR_CONFIG, {
+    const car = slideTestCar(this.run.car, this.parts.stage.track, CAR_CONFIG, {
       where,
       speedMps: SLIDE_TEST_CONFIG.speedMps,
       slideAngleRad: (SLIDE_TEST_CONFIG.slideAngleDeg * Math.PI) / 180,
@@ -339,7 +379,8 @@ export class Game {
 
   /** Moves the game on by one frame of `frameSeconds`. */
   frame(frameSeconds: number): void {
-    const { controls, carView, camera, look, allMarks, bestMarks, hud, track } = this.parts;
+    const { controls, carView, camera, look, hud } = this.parts;
+    const { allMarks, bestMarks, track } = this.parts.stage;
     const racing = this.mode === 'race';
     const dt = Math.min(frameSeconds, RUN_CONFIG.maxFrameSeconds);
     const input = controls.read(dt);
@@ -368,7 +409,7 @@ export class Game {
 
     this.playSound(input, dt);
     carView.update(this.run.car);
-    this.parts.gatesView.showBollards(this.run.bollards);
+    this.parts.stage.gatesView.showBollards(this.run.bollards);
     this.parts.effects.show(this.spawns);
     this.spawns = [];
     if (racing) {
@@ -378,7 +419,7 @@ export class Game {
     }
     allMarks.flush();
     bestMarks.flush();
-    this.parts.recordMarks.flush();
+    this.parts.stage.recordMarks.flush();
     hud.showTime(this.run.finishTime ?? this.run.elapsed);
     hud.showGates(this.run.nextGate, track.gates.length);
     if (this.splitShownAt !== null) {
@@ -414,7 +455,8 @@ export class Game {
 
   /** Points to the next gate when it is off screen. */
   private showGateArrow(): void {
-    const { track, camera, hud } = this.parts;
+    const { camera, hud } = this.parts;
+    const { track } = this.parts.stage;
     const gate = track.gates[this.run.nextGate];
     if (this.mode !== 'race' || !gate || this.run.phase === 'finished') {
       hud.showGateArrow(null);
@@ -433,7 +475,7 @@ export class Game {
   }
 
   private physicsStep(input: ReturnType<Controls['read']>, dt: number): void {
-    const { track, gatesView, allMarks } = this.parts;
+    const { track, gatesView, allMarks } = this.parts.stage;
     const wasFinished = this.run.phase === 'finished';
     const step = stepRun(this.run, input, track, this.settings(), dt);
     this.run = step.run;
@@ -476,7 +518,7 @@ export class Game {
   /** Keeps the gate's split, and shows how it compares with the best and the record. */
   private passedGate(gate: number, time: number): void {
     this.runSplits = addSplit(this.runSplits, gate, time);
-    const gates = this.parts.track.gates.length;
+    const gates = this.parts.stage.track.gates.length;
     const shown = compareSplit(gate, time, {
       best: splitsForGates(this.best?.splits ?? null, gates),
       record: splitsForGates(this.recordSplits, gates),
@@ -488,7 +530,8 @@ export class Game {
   }
 
   private finish(time: number): void {
-    const { hud, store, track, controls } = this.parts;
+    const { hud, store, controls } = this.parts;
+    const { track } = this.parts.stage;
     const tuned = this.tuned();
     this.finishedAt = performance.now();
     // A tuned car's time is never a best, wherever records are kept (decision 23), nor is a
@@ -523,7 +566,8 @@ export class Game {
 
   /** Adds a run that has just ended to the recent runs: kept in the browser without the server. */
   private addRecentRun(log: RunLogRequest, newBest: boolean): void {
-    const { track, store } = this.parts;
+    const { store } = this.parts;
+    const { track } = this.parts.stage;
     const run: RecentRun = {
       endedAt: Date.now(),
       ending: log.ending,
@@ -572,7 +616,9 @@ export class Game {
           if (!player) return TEXTS.nameRefused;
           shared.player = player;
           hud.showPlayerName(player.name);
-          void shared.refreshBoard().then((view) => this.showShared(view));
+          void shared.refreshBoard().then((view) => {
+            if (shared === this.shared) this.showShared(view);
+          });
           return null;
         } catch {
           return TEXTS.nameFailed;
@@ -590,7 +636,9 @@ export class Game {
     try {
       void shared.outbox.endRun();
       if (newBest) await shared.submitRun(time, this.runSegments, this.runSplits);
-      this.showShared(await shared.refreshBoard());
+      const view = await shared.refreshBoard();
+      // Shown only if the player is still on the same stage.
+      if (shared === this.shared) this.showShared(view);
     } catch {
       // The server is unreachable for now: play carries on, and the marks are sent later.
     }
@@ -599,7 +647,10 @@ export class Game {
   /** After a run: sends its marks and shows what others have done meanwhile. */
   private async refreshShared(): Promise<void> {
     try {
-      this.showShared(await this.shared!.refresh());
+      const shared = this.shared!;
+      const view = await shared.refresh();
+      // Shown only if the player is still on the same stage.
+      if (shared === this.shared) this.showShared(view);
     } catch {
       // The server is unreachable for now: play carries on with what is shown.
     }
@@ -607,7 +658,8 @@ export class Game {
 
   /** Shows the shared picture's changed tiles, the board and the record line. */
   private showShared(view: Partial<SharedView>): void {
-    const { allMarks, hud } = this.parts;
+    const { hud } = this.parts;
+    const { allMarks } = this.parts.stage;
     if (view.wipe) allMarks.clear();
     for (const tile of view.tiles ?? []) allMarks.setTile(tile.index, tile.pixels);
     if (view.board) {
@@ -633,7 +685,7 @@ export class Game {
 
   /** Draws the record run's line, or clears it when there is none. */
   private drawRecordLine(): void {
-    this.drawLine(this.parts.recordMarks, this.recordLine, MARKS_CONFIG.recordLine);
+    this.drawLine(this.parts.stage.recordMarks, this.recordLine, MARKS_CONFIG.recordLine);
   }
 
   private setBest(best: BestRun | null): void {
@@ -647,7 +699,7 @@ export class Game {
       record: MARKS_CONFIG.recordLine,
       best: MARKS_CONFIG.bestLine,
     });
-    this.drawLine(this.parts.bestMarks, this.best?.segments ?? null, style);
+    this.drawLine(this.parts.stage.bestMarks, this.best?.segments ?? null, style);
   }
 
   private drawLine(layer: MarkLayer, segments: MarkSegment[] | null, style: LineStyle): void {
@@ -662,8 +714,9 @@ export class Game {
     this.saveTimer = window.setTimeout(() => void this.saveMarks(), delaySeconds * 1000);
   }
 
-  private async saveMarks(): Promise<void> {
-    const { allMarks, store, track } = this.parts;
+  private async saveMarks(stage = this.parts.stage): Promise<void> {
+    const { store } = this.parts;
+    const { allMarks, track } = stage;
     const tiles = await allMarks.takeUnsaved();
     for (const [index, blob] of tiles) await store.saveMarkTile(track.key, index, blob);
   }

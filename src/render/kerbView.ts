@@ -35,6 +35,13 @@ export class KerbView {
     this.build();
   }
 
+  /** Takes the kerbs away, for another stage. */
+  dispose(): void {
+    this.mesh?.dispose();
+    this.mesh = null;
+    this.material.dispose();
+  }
+
   /** Builds the kerbs again, after their settings are tuned. */
   build(): void {
     const kerb = GROUND_CONFIG.kerb;

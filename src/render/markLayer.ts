@@ -92,6 +92,15 @@ export class MarkLayer {
     }
   }
 
+  /** Takes the layer away, with its textures, for another stage. */
+  dispose(): void {
+    for (const mesh of this.meshes) mesh.dispose(false, true);
+    this.meshes.length = 0;
+    this.tiles.length = 0;
+    this.dirty.clear();
+    this.unsaved.clear();
+  }
+
   /** Shows or hides the whole layer. */
   set visible(visible: boolean) {
     for (const mesh of this.meshes) mesh.setEnabled(visible);
