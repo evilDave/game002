@@ -15,6 +15,8 @@ interface DevSettings {
   visible: boolean;
   /** True when the handling readout is shown. */
   readout: boolean;
+  /** True when the frame-rate readout is shown. */
+  frameRate: boolean;
   /** Changed tunable values, by tunable id. */
   values: Record<string, number>;
   /** The track to play, by id, when not the first (see `devTrack`). */
@@ -27,11 +29,12 @@ export function loadDevSettings(): DevSettings {
     return {
       visible: saved.visible ?? false,
       readout: saved.readout ?? false,
+      frameRate: saved.frameRate ?? false,
       values: saved.values ?? {},
       trackId: saved.trackId,
     };
   } catch {
-    return { visible: false, readout: false, values: {} };
+    return { visible: false, readout: false, frameRate: false, values: {} };
   }
 }
 

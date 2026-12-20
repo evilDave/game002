@@ -3,6 +3,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   MarkTiles,
@@ -36,6 +37,7 @@ export interface MarkLayerOptions extends MarkTilesOptions {
 export class MarkLayer {
   readonly marks: MarkTiles;
   private readonly tiles: Tile[] = [];
+  private readonly meshes: Mesh[] = [];
   private readonly dirty = new Set<number>();
   /** Tiles changed since they were last saved. */
   private readonly unsaved = new Set<number>();
@@ -84,9 +86,15 @@ export class MarkLayer {
         );
         mesh.material = material(texture);
         mesh.isPickable = false;
+        this.meshes.push(mesh);
         this.tiles.push({ texture, context, image: null, dirty: null });
       }
     }
+  }
+
+  /** Shows or hides the whole layer. */
+  set visible(visible: boolean) {
+    for (const mesh of this.meshes) mesh.setEnabled(visible);
   }
 
   get tileCount(): number {

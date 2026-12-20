@@ -16,6 +16,7 @@ import { ADMIN_SESSION } from './dev/adminSignIn';
 import { DEV_MENU_ACCESS, DevGate } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
 import { devTrack } from './dev/devTrack';
+import { FrameRateReadout } from './dev/frameRateReadout';
 import { HandlingReadout } from './dev/handlingReadout';
 import { SoundOut } from './audio/soundOut';
 import { isCarTuned } from './dev/tunables';
@@ -47,6 +48,14 @@ const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: 
 const scene = new Scene(engine);
 scene.clearColor = new Color4(...RENDERING_CONFIG.clearColor);
 scene.skipPointerMovePicking = true;
+applyResolution();
+
+/** Draws at the configured share of the device's pixels. */
+function applyResolution(): void {
+  const share = RENDERING_CONFIG.resolutionShare;
+  engine.setHardwareScalingLevel(1 / (window.devicePixelRatio * share));
+  engine.resize();
+}
 
 const sky = new HemisphericLight('sky', new Vector3(0, 1, 0), scene);
 sky.intensity = RENDERING_CONFIG.skyLightIntensity;
@@ -154,7 +163,8 @@ async function sendBrowserBestOnce(client: ServerClient): Promise<void> {
 
 // No dev menu where it is off; on the Cloudflare copy it is behind the admin password.
 const readout = DEV_MENU_ACCESS !== 'off' ? new HandlingReadout() : null;
-if (readout) {
+const frameRate = DEV_MENU_ACCESS !== 'off' ? new FrameRateReadout(engine, scene) : null;
+if (readout && frameRate) {
   createDevMenu(
     hud.title,
     {
@@ -162,6 +172,14 @@ if (readout) {
       runCrew: () => game.runCrewNow(),
       throwCar: (where) => game.throwCar(where),
       showReadout: (visible) => readout.show(visible),
+      showFrameRate: (visible) => frameRate.show(visible),
+      setResolution: (share) => {
+        RENDERING_CONFIG.resolutionShare = share;
+        applyResolution();
+      },
+      showMarks: (visible) => {
+        for (const layer of [allMarks, bestMarks, recordMarks]) layer.visible = visible;
+      },
       onTuned: (tunable) => {
         if (tunable.section === LINES_SECTION) game.redrawLines();
         if (tunable.section === CREW_SECTION) kerbs.build();
@@ -176,6 +194,7 @@ if (readout) {
 }
 
 engine.runRenderLoop(() => {
+  const frameStart = performance.now();
   game.frame(engine.getDeltaTime() / 1000);
   sound.update();
   if (readout) {
@@ -183,6 +202,7 @@ engine.runRenderLoop(() => {
     readout.update(car, axles, pageZoom.readout());
   }
   scene.render();
+  frameRate?.update(engine.getDeltaTime(), performance.now() - frameStart);
 });
 
 window.addEventListener('resize', () => {
