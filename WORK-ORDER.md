@@ -25,10 +25,11 @@ The markers on each line:
 
 ## Ready for an agent
 
-1. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server; places gates the #26 way, and its stages go through #31's stage chooser.
-2. #51 Add a third hand-made stage, on snow · decide first · owner chose snow over the whole landscape, short and technical, effects included. Questions on grip, colours, the track crew and spray/sound. Touches surfaces, the track legend and edge rule (as #2 does), ground and marks rendering, particles and tyre sound.
-3. #52 Call the bends ahead: pace notes spoken and shown at the top of the screen · decide first · owner agreed spoken and a top-centre arrow diagram, generated from the road, plain words, timed by speed with "into", on every stage with a foyer switch. Questions on bend grades, lead time, voice and the diagram. Touches `src/rules/` (new), the HUD, `src/audio/` and the foyer's panel; best tried on #51's snow stage.
-4. #53 Join a duplicate player to their main player on the admin page · agent · agreed with the owner; the worker confirms four smaller answers. Server (`server/`), the admin protocol and page. #2 also touches the server, but its tracks, not players.
+1. #55 Add a racer tool that finds and drives the fastest line through a stage · agent · agreed with the owner (in the repo under `tools/racer/`, one command per stage, live drives done on request through the agent Chrome); prototyped, with the code on the issue. Touches only `tools/` and `package.json`, so it runs alongside anything; first, so new stages (#51, #2) can get a best time as they arrive.
+2. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server; places gates the #26 way, and its stages go through #31's stage chooser.
+3. #51 Add a third hand-made stage, on snow · decide first · owner chose snow over the whole landscape, short and technical, effects included. Questions on grip, colours, the track crew and spray/sound. Touches surfaces, the track legend and edge rule (as #2 does), ground and marks rendering, particles and tyre sound.
+4. #52 Call the bends ahead: pace notes spoken and shown at the top of the screen · decide first · owner agreed spoken and a top-centre arrow diagram, generated from the road, plain words, timed by speed with "into", on every stage with a foyer switch. Questions on bend grades, lead time, voice and the diagram. Touches `src/rules/` (new), the HUD, `src/audio/` and the foyer's panel; best tried on #51's snow stage.
+5. #53 Join a duplicate player to their main player on the admin page · agent · agreed with the owner; the worker confirms four smaller answers. Server (`server/`), the admin protocol and page. #2 also touches the server, but its tracks, not players.
 
 ## Decisions waiting on a person
 
