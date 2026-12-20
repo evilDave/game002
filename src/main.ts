@@ -132,7 +132,9 @@ async function sendBrowserBestOnce(client: ServerClient): Promise<void> {
   if (localStorage.getItem(sentKey)) return;
   const best = await browserStore.loadBest(track.key);
   if (best) {
-    await client.submitRun(track.key, best.timeSeconds, best.segments).catch(() => undefined);
+    await client
+      .submitRun(track.key, best.timeSeconds, best.segments, best.splits)
+      .catch(() => undefined);
   }
   localStorage.setItem(sentKey, '1');
 }

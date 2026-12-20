@@ -6,6 +6,7 @@ import { GATES_CONFIG } from './config/gates';
 import { MARKS_CONFIG } from './config/marks';
 import { RUN_CONFIG } from './config/run';
 import { SLIDE_TEST_CONFIG } from './config/slideTest';
+import { SPLITS_CONFIG } from './config/splits';
 import { SURFACE_CONFIG } from './config/surfaces';
 import { TEXTS } from './config/texts';
 import { edgeArrow } from './hud/edgeArrow';
@@ -33,9 +34,10 @@ import {
 } from './rules/run';
 import { endedRunLog } from './rules/runLog';
 import { slideTestCar, type SlideTest } from './rules/slideTest';
+import { addSplit, compareSplit, splitOpacity, splitsForGates } from './rules/splits';
 import type { Track } from './rules/track';
 import type { BestRun, RecordStore } from './storage/records';
-import type { SharedRecords, SharedView } from './storage/sharedRecords';
+import { recordSplits, type SharedRecords, type SharedView } from './storage/sharedRecords';
 
 /** Set once the player has been asked for their name after a first finish. */
 const NAME_ASKED_KEY = 'game002.nameAsked';
@@ -76,6 +78,10 @@ export class Game {
   private recorder: MarkRecorder = newMarkRecorder();
   /** Marks laid so far in this run, up to the finish. */
   private runSegments: MarkSegment[] = [];
+  /** This run's time at each gate passed so far. */
+  private runSplits: number[] = [];
+  /** When the last split was shown, by `performance.now()`, or null while none shows. */
+  private splitShownAt: number | null = null;
   private best: BestRun | null = null;
   private stepAccumulator = 0;
   private shownCountdown = 0;
@@ -91,6 +97,8 @@ export class Game {
   private namingOpen = false;
   /** The record run's line, when someone else holds the record. */
   private recordLine: MarkSegment[] | null = null;
+  /** The record run's splits, when someone else holds the record and it has them. */
+  private recordSplits: number[] | null = null;
   /** True when the player's own best is the record, so their line is drawn as the record's. */
   private holdsRecord = false;
   /** How the tyres used their grip in the last physics step, for the dev menu's readout. */
@@ -228,6 +236,9 @@ export class Game {
     controls.startRun();
     this.recorder = newMarkRecorder();
     this.runSegments = [];
+    this.runSplits = [];
+    this.splitShownAt = null;
+    hud.showSplits([]);
     this.shownCountdown = 0;
     this.stepAccumulator = 0;
     camera.snap(this.run.car);
@@ -245,6 +256,7 @@ export class Game {
     recordMarks.clear();
     this.best = null;
     this.recordLine = null;
+    this.recordSplits = null;
     this.holdsRecord = false;
     hud.showBest(null);
     if (this.shared) this.showShared(await this.shared.refreshBoard());
@@ -311,6 +323,10 @@ export class Game {
     this.parts.recordMarks.flush();
     hud.showTime(this.run.finishTime ?? this.run.elapsed);
     hud.showGates(this.run.nextGate, track.gates.length);
+    if (this.splitShownAt !== null) {
+      const age = (performance.now() - this.splitShownAt) / 1000;
+      hud.fadeSplits(splitOpacity(age, SPLITS_CONFIG));
+    }
     this.showGateArrow();
   }
 
@@ -380,9 +396,26 @@ export class Game {
     else if (marks.segments.length > 0) this.scheduleSave(MARKS_CONFIG.saveDelaySeconds);
 
     if (step.clearedGate !== null) gatesView.show(this.run.nextGate);
+    if (step.clearedGate !== null && step.clearedAt !== null) {
+      this.passedGate(step.clearedGate, step.clearedAt);
+    }
     if (!wasFinished && this.run.phase === 'finished' && this.run.finishTime !== null) {
       this.finish(this.run.finishTime);
     }
+  }
+
+  /** Keeps the gate's split, and shows how it compares with the best and the record. */
+  private passedGate(gate: number, time: number): void {
+    this.runSplits = addSplit(this.runSplits, gate, time);
+    const gates = this.parts.track.gates.length;
+    const shown = compareSplit(gate, time, {
+      best: splitsForGates(this.best?.splits ?? null, gates),
+      record: splitsForGates(this.recordSplits, gates),
+      holdsRecord: this.holdsRecord,
+    });
+    if (shown.length === 0) return;
+    this.parts.hud.showSplits(shown);
+    this.splitShownAt = performance.now();
   }
 
   private finish(time: number): void {
@@ -394,7 +427,7 @@ export class Game {
     // time with the car thrown by the dev menu.
     const newBest = !tuned && isNewBest(time, this.best?.timeSeconds ?? null);
     if (newBest) {
-      const best = { timeSeconds: time, segments: this.runSegments };
+      const best = { timeSeconds: time, segments: this.runSegments, splits: this.runSplits };
       this.setBest(best);
       hud.showBest(time);
       if (!this.shared) void store.saveBest(track.key, best);
@@ -463,7 +496,7 @@ export class Game {
   private async sendFinish(shared: SharedRecords, time: number, newBest: boolean): Promise<void> {
     try {
       void shared.outbox.endRun();
-      if (newBest) await shared.submitRun(time, this.runSegments);
+      if (newBest) await shared.submitRun(time, this.runSegments, this.runSplits);
       this.showShared(await shared.refreshBoard());
     } catch {
       // The server is unreachable for now: play carries on, and the marks are sent later.
@@ -486,6 +519,7 @@ export class Game {
     for (const tile of view.tiles ?? []) allMarks.setTile(tile.index, tile.pixels);
     if (view.board) {
       hud.showBoard(view.board);
+      this.recordSplits = recordSplits(view.board);
       const holdsRecord = view.board.top[0]?.you ?? false;
       if (holdsRecord !== this.holdsRecord) {
         this.holdsRecord = holdsRecord;

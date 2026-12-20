@@ -4,6 +4,7 @@ import { CAR_CONFIG } from '../config/car';
 import { CONTROLS_CONFIG } from '../config/controls';
 import { MARKS_CONFIG } from '../config/marks';
 import { SLIDE_TEST_CONFIG } from '../config/slideTest';
+import { SPLITS_CONFIG } from '../config/splits';
 import { SURFACE_CONFIG } from '../config/surfaces';
 import type { LineStyle } from '../rules/lines';
 
@@ -69,6 +70,31 @@ const lineTunables = (name: string, style: LineStyle): Tunable[] => [
     0.05,
   ),
 ];
+
+/** The dev menu's Splits section: how long a split shows, and its ahead and behind colours. */
+function splitTunables(): Tunable[] {
+  const S = 'Splits';
+  const config = SPLITS_CONFIG as unknown as Record<string, unknown>;
+  const colour = (name: string, rgb: number[]) =>
+    (['red', 'green', 'blue'] as const).map((channel, i) =>
+      t(
+        S,
+        rgb as unknown as Record<string, unknown>,
+        String(i),
+        `${name} ${channel}`,
+        '0–255',
+        0,
+        255,
+        1,
+      ),
+    );
+  return [
+    t(S, config, 'showSeconds', 'Shows for', 's', 0.2, 10, 0.1),
+    t(S, config, 'fadeSeconds', 'Fades over', 's', 0, 3, 0.1),
+    ...colour('Ahead', SPLITS_CONFIG.aheadColour),
+    ...colour('Behind', SPLITS_CONFIG.behindColour),
+  ];
+}
 
 /** The dev menu's Sound section: loudness, pitch and character of the engine and tyres. */
 function soundTunables(): Tunable[] {
@@ -378,6 +404,7 @@ export const TUNABLES: Tunable[] = [
   ),
   ...lineTunables('Record line', MARKS_CONFIG.recordLine),
   ...lineTunables('Own best line', MARKS_CONFIG.bestLine),
+  ...splitTunables(),
   ...soundTunables(),
 ];
 

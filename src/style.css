@@ -64,6 +64,44 @@ body {
   color: #ffcd46;
 }
 
+/* Splits flash just below the timing panel at each gate, without moving it. */
+.hud-splits {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  opacity: 0;
+}
+
+.hud-split {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  padding: 4px 14px;
+  background: rgba(10, 14, 10, 0.55);
+  border-radius: 8px;
+  font-size: 15px;
+}
+
+.hud-split b {
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-split.best span {
+  color: #a0b9eb;
+}
+
+.hud-split.record span {
+  color: #ffcd46;
+}
+
 .hud-record-holder {
   margin-top: -2px;
   font-size: 13px;

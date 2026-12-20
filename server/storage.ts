@@ -28,6 +28,8 @@ export interface BestRow {
   timeSeconds: number;
   /** When the time was set, milliseconds since 1970. Earlier ranks first among equal times. */
   achievedAt: number;
+  /** The time at each gate, the finish last; null for a best kept without them. */
+  splits: number[] | null;
 }
 
 export interface BoardRow extends BestRow {

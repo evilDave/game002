@@ -8,7 +8,7 @@ export type Route =
   | { kind: 'rename' }
   | { kind: 'board'; track: string }
   | { kind: 'line'; track: string; whose: LineOwner }
-  | { kind: 'run'; track: string; timeSeconds: number }
+  | { kind: 'run'; track: string; timeSeconds: number; splits: number[] | null }
   | { kind: 'marks'; track: string }
   | { kind: 'tiles'; track: string; since: number }
   | { kind: 'clear'; track: string }
@@ -77,7 +77,11 @@ export function parseRoute(method: string, url: URL): Route | RouteError {
     case 'runs': {
       if (method !== 'POST') return { error: 405 };
       const time = Number(url.searchParams.get('time') ?? Number.NaN);
-      return Number.isFinite(time) ? { kind: 'run', track, timeSeconds: time } : { error: 400 };
+      // The splits are checked against the track by the records service.
+      const splits = url.searchParams.get('splits')?.split(',').map(Number) ?? null;
+      return Number.isFinite(time)
+        ? { kind: 'run', track, timeSeconds: time, splits }
+        : { error: 400 };
     }
     case 'marks':
       return expect('POST', { kind: 'marks', track });

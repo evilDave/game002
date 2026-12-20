@@ -57,6 +57,8 @@ export class SqlRecordsStorage implements RecordsStorage {
     sql.exec(
       'CREATE INDEX IF NOT EXISTS bests_by_rank ON bests (track, time_seconds, achieved_at, key_hash)',
     );
+    // Splits came after the first bests were kept: a best kept before them has none (null).
+    addMissingColumn(sql, 'bests', 'splits TEXT');
     sql.exec(`CREATE TABLE IF NOT EXISTS tiles (
       track TEXT NOT NULL,
       tile_index INTEGER NOT NULL,
@@ -108,6 +110,7 @@ export class SqlRecordsStorage implements RecordsStorage {
       achieved_at INTEGER NOT NULL,
       line BLOB NOT NULL
     )`);
+    addMissingColumn(sql, 'kept_bests', 'splits TEXT');
   }
 
   player(keyHash: string): PlayerRow | undefined {
@@ -176,25 +179,35 @@ export class SqlRecordsStorage implements RecordsStorage {
 
   best(track: string, keyHash: string): BestRow | undefined {
     const row = this.sql
-      .exec<{ time_seconds: number; achieved_at: number }>(
-        'SELECT time_seconds, achieved_at FROM bests WHERE track = ? AND key_hash = ?',
+      .exec<{ time_seconds: number; achieved_at: number; splits: string | null }>(
+        'SELECT time_seconds, achieved_at, splits FROM bests WHERE track = ? AND key_hash = ?',
         track,
         keyHash,
       )
       .toArray()[0];
-    return row && { track, keyHash, timeSeconds: row.time_seconds, achievedAt: row.achieved_at };
+    return (
+      row && {
+        track,
+        keyHash,
+        timeSeconds: row.time_seconds,
+        achievedAt: row.achieved_at,
+        splits: readSplits(row.splits),
+      }
+    );
   }
 
   saveBest(best: BestRow, line: Uint8Array<ArrayBuffer>): void {
     this.sql.exec(
-      `INSERT INTO bests (track, key_hash, time_seconds, achieved_at, line) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO bests (track, key_hash, time_seconds, achieved_at, line, splits)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (track, key_hash) DO UPDATE SET time_seconds = excluded.time_seconds,
-         achieved_at = excluded.achieved_at, line = excluded.line`,
+         achieved_at = excluded.achieved_at, line = excluded.line, splits = excluded.splits`,
       best.track,
       best.keyHash,
       best.timeSeconds,
       best.achievedAt,
       ownBuffer(line),
+      writeSplits(best.splits),
     );
   }
 
@@ -204,8 +217,14 @@ export class SqlRecordsStorage implements RecordsStorage {
 
   playerBests(keyHash: string): KeptBest[] {
     return this.sql
-      .exec<{ track: string; time_seconds: number; achieved_at: number; line: ArrayBuffer }>(
-        `SELECT track, time_seconds, achieved_at, line FROM bests WHERE key_hash = ?
+      .exec<{
+        track: string;
+        time_seconds: number;
+        achieved_at: number;
+        splits: string | null;
+        line: ArrayBuffer;
+      }>(
+        `SELECT track, time_seconds, achieved_at, splits, line FROM bests WHERE key_hash = ?
          ORDER BY track`,
         keyHash,
       )
@@ -216,6 +235,7 @@ export class SqlRecordsStorage implements RecordsStorage {
           keyHash,
           timeSeconds: row.time_seconds,
           achievedAt: row.achieved_at,
+          splits: readSplits(row.splits),
         },
         line: new Uint8Array(row.line),
       }));
@@ -231,11 +251,12 @@ export class SqlRecordsStorage implements RecordsStorage {
         key_hash: string;
         time_seconds: number;
         achieved_at: number;
+        splits: string | null;
         name: string | null;
         hidden: number | null;
         banned: number | null;
       }>(
-        `SELECT bests.key_hash, time_seconds, achieved_at, players.name, players.hidden,
+        `SELECT bests.key_hash, time_seconds, achieved_at, splits, players.name, players.hidden,
            players.banned FROM bests
          LEFT JOIN players ON players.key_hash = bests.key_hash
          WHERE track = ? AND (? OR (COALESCE(players.hidden, 0) = 0 AND COALESCE(players.banned, 0) = 0))
@@ -251,6 +272,7 @@ export class SqlRecordsStorage implements RecordsStorage {
         keyHash: row.key_hash,
         timeSeconds: row.time_seconds,
         achievedAt: row.achieved_at,
+        splits: readSplits(row.splits),
         name: row.name ?? '',
         hidden: row.hidden === 1,
         banned: row.banned === 1,
@@ -526,14 +548,15 @@ export class SqlRecordsStorage implements RecordsStorage {
       .one();
     for (const { best, line } of kept) {
       this.sql.exec(
-        `INSERT INTO kept_bests (log_id, track, key_hash, time_seconds, achieved_at, line)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO kept_bests (log_id, track, key_hash, time_seconds, achieved_at, line, splits)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         id,
         best.track,
         best.keyHash,
         best.timeSeconds,
         best.achievedAt,
         ownBuffer(line),
+        writeSplits(best.splits),
       );
     }
   }
@@ -572,6 +595,7 @@ export class SqlRecordsStorage implements RecordsStorage {
         key_hash: string;
         time_seconds: number;
         achieved_at: number;
+        splits: string | null;
         line: ArrayBuffer;
       }>('SELECT * FROM kept_bests ORDER BY rowid')
       .toArray()
@@ -581,6 +605,7 @@ export class SqlRecordsStorage implements RecordsStorage {
           keyHash: row.key_hash,
           timeSeconds: row.time_seconds,
           achievedAt: row.achieved_at,
+          splits: readSplits(row.splits),
         },
         line: new Uint8Array(row.line),
       }));
@@ -627,4 +652,23 @@ function ownBuffer(bytes: Uint8Array<ArrayBuffer>): ArrayBuffer {
   return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
     ? bytes.buffer
     : bytes.slice().buffer;
+}
+
+/** Splits as kept in a best's row: a JSON list of seconds, or null. */
+function readSplits(kept: string | null): number[] | null {
+  return kept === null ? null : (JSON.parse(kept) as number[]);
+}
+
+function writeSplits(splits: number[] | null): string | null {
+  return splits ? JSON.stringify(splits) : null;
+}
+
+/** Adds a column to a table kept before the column was, if it is not there yet. */
+function addMissingColumn(sql: SqlStorage, table: string, column: string): void {
+  const columns = sql
+    .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+    .toArray()
+    .map((c) => c.name);
+  if (!columns.includes(column.split(' ')[0]))
+    sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column}`);
 }
