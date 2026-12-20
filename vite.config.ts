@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { hashPagesPassword, type PagesPasswordHash } from './src/admin/pagesPassword.ts';
 import { firstFreePort } from './scripts/devPorts.ts';
 import { tailnetHost } from './scripts/tailnet.ts';
 
@@ -18,16 +19,24 @@ const LOCAL_SERVER_FIRST_PORT = 8788;
 const LOCAL_INSPECTOR_FIRST_PORT = 9229;
 /** Requests under this path go to the records server; everything else is the game's own files. */
 const SERVER_PATH = '/api';
-/** Local settings for the records server, which git ignores. */
-const LOCAL_SETTINGS_FILE = '.dev.vars';
 /**
- * Local settings each checkout's `.dev.vars` needs, added when missing. `ALLOW_CLEAR` lets the dev
- * menu clear the local server's records, and is never set on the deployed server. The admin page's
- * local password is `admin`; the deployed one is a secret (see the Cloudflare deploy workflow).
+ * Settings for the local records server, passed to `wrangler dev` as variables, which win over any
+ * in a `.dev.vars` file, so a stale or copied one cannot change them. `ALLOW_CLEAR` lets the dev
+ * menu clear the local server's records, and is never set on the deployed server. The admin
+ * password is always `admin` locally; the deployed one is a secret (see the Cloudflare deploy
+ * workflow).
  */
 const LOCAL_SETTINGS = { ALLOW_CLEAR: '1', ADMIN_PASSWORD: 'admin' };
-/** The GitHub Pages build has no server, so no admin page. */
+/**
+ * The local session cookie's name, before the records server's port. Cookies ignore ports, so each
+ * checkout's server names its own, and signing in to one does not sign out of another. The server
+ * sends it without `Secure`, so plain `http` keeps it (see `LOCAL_ADMIN_COOKIE` in server/env.ts).
+ */
+const LOCAL_COOKIE_PREFIX = 'game002_admin_';
+/** The GitHub Pages build, which has no server and checks its admin password in the browser. */
 const PAGES_TARGET = 'pages';
+/** The Pages build's admin password, from the GitHub secret of the same name (deploy.yml). */
+const PAGES_PASSWORD_VARIABLE = 'PAGES_ADMIN_PASSWORD';
 
 /**
  * Runs the records server locally (Cloudflare's `wrangler dev`) alongside the Vite dev server, so
@@ -73,7 +82,6 @@ function localRecordsServer(): Plugin {
     configureServer(vite) {
       // wrangler.jsonc serves the built game from dist/, and wrangler will not start without it.
       mkdirSync('dist', { recursive: true });
-      addMissingLocalSettings();
       server = spawn(
         'wrangler',
         [
@@ -83,6 +91,10 @@ function localRecordsServer(): Plugin {
           '--inspector-port',
           String(inspectorPort),
           '--show-interactive-dev-session=false',
+          ...Object.entries({
+            ...LOCAL_SETTINGS,
+            LOCAL_ADMIN_COOKIE: `${LOCAL_COOKIE_PREFIX}${serverPort}`,
+          }).flatMap(([name, value]) => ['--var', `${name}:${value}`]),
         ],
         {
           // node_modules/.bin is on the PATH under npm scripts.
@@ -124,24 +136,25 @@ function localRecordsServer(): Plugin {
   };
 }
 
-/** Adds each local setting `.dev.vars` lacks, keeping what is there. */
-function addMissingLocalSettings(): void {
-  if (!existsSync(LOCAL_SETTINGS_FILE)) writeFileSync(LOCAL_SETTINGS_FILE, '');
-  const kept = readFileSync(LOCAL_SETTINGS_FILE, 'utf8');
-  const has = (name: string) => new RegExp(`^${name}=`, 'm').test(kept);
-  const missing = Object.entries(LOCAL_SETTINGS).filter(([name]) => !has(name));
-  if (missing.length === 0) return;
-  const start = kept === '' || kept.endsWith('\n') ? '' : '\n';
-  appendFileSync(
-    LOCAL_SETTINGS_FILE,
-    start + missing.map(([name, value]) => `${name}=${value}\n`).join(''),
+/**
+ * The Pages build's admin password as a salted hash, for the browser to check (decision 37): null
+ * in every other build. A Pages build without the password has no sign-in, and so no dev menu.
+ */
+async function pagesPassword(): Promise<PagesPasswordHash | null> {
+  if (process.env.VITE_DEPLOY_TARGET !== PAGES_TARGET) return null;
+  const password = process.env[PAGES_PASSWORD_VARIABLE];
+  if (password) return hashPagesPassword(password);
+  console.warn(
+    `No ${PAGES_PASSWORD_VARIABLE}: this Pages build has no admin sign-in, and no dev menu.`,
   );
+  return null;
 }
 
-export default defineConfig({
+export default defineConfig(async () => ({
   // Relative asset paths, so the build works at any URL path (GitHub Pages serves it at /game002/).
   base: './',
   plugins: [localRecordsServer()],
+  define: { __PAGES_PASSWORD__: JSON.stringify(await pagesPassword()) },
   server: {
     open: true,
   },
@@ -149,11 +162,8 @@ export default defineConfig({
     // Babylon.js is large; avoid a warning on every build.
     chunkSizeWarningLimit: 2000,
     rolldownOptions: {
-      // The game, and the admin page (see admin/index.html), except on GitHub Pages.
-      input:
-        process.env.VITE_DEPLOY_TARGET === PAGES_TARGET
-          ? { game: 'index.html' }
-          : { game: 'index.html', admin: 'admin/index.html' },
+      // The game, and the admin page (see admin/index.html).
+      input: { game: 'index.html', admin: 'admin/index.html' },
     },
   },
-});
+}));

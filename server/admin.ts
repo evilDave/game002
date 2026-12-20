@@ -37,7 +37,7 @@ export const ADMIN_CONFIG = {
   logEntries: 200,
   /** Hex digits of the key's hash shown to tell players apart. */
   idDigits: 8,
-  /** The cookie holding the session's token. */
+  /** The cookie holding the session's token (the local server names its own: `AdminOptions`). */
   cookieName: 'game002_admin',
   /** Where the browser sends the cookie: only to the server. */
   cookiePath: '/api/',
@@ -100,6 +100,19 @@ export interface AdminOptions {
   password: string | undefined;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  /**
+   * Set only on the local records server (`npm start`): the session cookie's name there, carrying
+   * its port, and the cookie goes without `Secure`. Browsers keep a `Secure` cookie only over
+   * `https` (or `localhost`), and the local game is plain `http`, over Tailscale too. Cookies
+   * ignore ports, so the name keeps each checkout's sign-in apart.
+   */
+  localCookie?: string;
+}
+
+/** The session cookie: its name, and whether browsers may send it only over `https`. */
+export interface AdminCookie {
+  name: string;
+  secure: boolean;
 }
 
 /** Signing in to the admin page, its sessions, and what it shows. */
@@ -112,6 +125,12 @@ export class AdminService {
     private readonly options: AdminOptions,
   ) {
     this.lockout = new Lockout(options.now);
+  }
+
+  /** The session cookie: `Secure` and named by `ADMIN_CONFIG`, except on the local server. */
+  get cookie(): AdminCookie {
+    const local = this.options.localCookie;
+    return local ? { name: local, secure: false } : { name: ADMIN_CONFIG.cookieName, secure: true };
   }
 
   async signIn(body: unknown, ip: string): Promise<SignIn> {

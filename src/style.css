@@ -167,6 +167,26 @@ body {
   pointer-events: auto;
 }
 
+/* A signed-in admin's Dev and Admin buttons, at the foot of the foyer's panel. */
+.foyer-admin {
+  display: none;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.admin-button {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 15px;
+  color: #fff;
+  text-decoration: none;
+  background: rgba(20, 24, 20, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
 /* The player's recent runs, below the leaderboard. */
 .recent {
   margin-top: 14px;
@@ -438,9 +458,13 @@ body.in-foyer .foyer {
   display: flex;
 }
 
-/* Escape in the foyer hides its overlay, the Dev button and the readout, to show only the stage. */
+/* In the foyer the dev menu opens from the panel's own Dev button. */
+body.in-foyer .dev-button {
+  display: none;
+}
+
+/* Escape in the foyer hides its overlay and the readout, to show only the stage. */
 body.in-foyer.foyer-overlay-hidden .foyer,
-body.in-foyer.foyer-overlay-hidden .dev-button,
 body.in-foyer.foyer-overlay-hidden .dev-readout {
   display: none !important;
 }

@@ -2,43 +2,44 @@
 
 ## Purpose
 
-Keeps the dev menu's tuning off the shared leaderboard: on the Cloudflare copy only the owner can
-open it, and a tuned car's finish never counts as a best.
+Keeps the dev menu's tuning off the leaderboards: on every copy only a signed-in admin can open
+it, and a tuned car's finish never counts as a best.
 
 ## Requirements
 
-### Requirement: Dev menu behind the admin password on Cloudflare
+### Requirement: Dev menu only for a signed-in admin
 
-On the Cloudflare copy, the dev menu SHALL open only for a browser with a live admin session.
-Typing `dev` without one SHALL ask for the admin password; a right one SHALL start the session, as
-signing in on the admin page does, and open the menu. On the GitHub Pages copy and under
-`npm start`, the dev menu SHALL open with no password. A build that does not say where it is
-deployed SHALL have no dev menu.
+On every copy, the dev menu SHALL open only for a browser signed in as admin at the admin page:
+under `npm start`, on the Cloudflare copy, and on the GitHub Pages copy when it was built with its
+password. For such a browser the foyer SHALL show a Dev button, which opens the menu, and an Admin
+button, which goes to the admin page; in a race the menu SHALL open from a Dev button at the top
+right. Nobody else SHALL see these buttons, and there SHALL be no other way into the menu: typing
+`dev` and tapping the title SHALL do nothing. A build that does not say where it is deployed, and a
+Pages build without its password, SHALL have no dev menu.
 
 #### Scenario: Signed in on the admin page
 
-- **WHEN** the owner, signed in on the admin page, types `dev` in the game
-- **THEN** the dev menu opens without asking for the password
+- **WHEN** the owner, signed in on the admin page, goes back to the game
+- **THEN** the foyer shows Dev and Admin, and Dev opens the dev menu
 
 #### Scenario: Not signed in
 
-- **WHEN** someone on the Cloudflare copy types `dev` with no session
-- **THEN** the game asks for the admin password, and opens the menu only if it is right
+- **WHEN** someone with no admin sign-in types `dev` or taps the title five times
+- **THEN** nothing happens, and the foyer shows no Dev or Admin button
 
-#### Scenario: GitHub Pages
+#### Scenario: Pages built without its password
 
-- **WHEN** someone types `dev` on the GitHub Pages copy
-- **THEN** the dev menu opens, as it always has
+- **WHEN** the GitHub Pages copy is built without `PAGES_ADMIN_PASSWORD`
+- **THEN** its admin page refuses every sign-in, and it has no dev menu
 
 ### Requirement: Kept dev settings need a session
 
-On the Cloudflare copy, dev settings kept in the browser SHALL be applied only once the browser's
-admin session is confirmed.
+Dev settings kept in the browser SHALL be applied only once the browser is confirmed to be signed
+in as admin, before the stage is built.
 
-#### Scenario: Session ran out
+#### Scenario: Signed out
 
-- **WHEN** a browser with kept dev settings loads the Cloudflare copy after its session has
-  ended
+- **WHEN** a browser with kept dev settings loads the game after signing out
 - **THEN** the car drives with its standard settings
 
 ### Requirement: A tuned car sets no best

@@ -6,7 +6,7 @@ import {
   type ErrorAnswer,
 } from '../shared/protocol';
 import type { AdminSessionAnswer } from '../shared/adminProtocol';
-import { ADMIN_CONFIG, type AdminService } from './admin';
+import { ADMIN_CONFIG, type AdminCookie, type AdminService } from './admin';
 import { parseRoute, type Route } from './routes';
 import { HttpError, type RecordsService } from './service';
 import { readVisitor } from './visitor';
@@ -118,12 +118,13 @@ async function handleAdmin(
   request: Request,
   admin: AdminService,
 ): Promise<Response> {
-  const token = readCookie(request.headers.get('Cookie'), ADMIN_CONFIG.cookieName);
+  const cookie = admin.cookie;
+  const token = readCookie(request.headers.get('Cookie'), cookie.name);
   if (route.kind === 'adminSession' && route.action === 'signIn') {
     const result = await admin.signIn(await readJson(request), readVisitor(request.headers).ip);
     switch (result.kind) {
       case 'signedIn':
-        return adminAnswer({ signedIn: true } satisfies AdminSessionAnswer, result.token);
+        return adminAnswer({ signedIn: true } satisfies AdminSessionAnswer, cookie, result.token);
       case 'wrong':
         return refuse(403, 'Wrong password');
       case 'locked':
@@ -134,31 +135,35 @@ async function handleAdmin(
   }
   if (route.kind === 'adminSession' && route.action === 'signOut') {
     await admin.signOut(token);
-    return adminAnswer({ signedIn: false } satisfies AdminSessionAnswer, '');
+    return adminAnswer({ signedIn: false } satisfies AdminSessionAnswer, cookie, '');
   }
   const live = await admin.session(token);
   if (route.kind === 'adminSession') {
-    return adminAnswer({ signedIn: live } satisfies AdminSessionAnswer, live ? token : undefined);
+    return adminAnswer(
+      { signedIn: live } satisfies AdminSessionAnswer,
+      cookie,
+      live ? token : undefined,
+    );
   }
   if (!live) return refuse(401, 'Sign in first');
   if (route.kind === 'adminAct') {
     const body = route.act.action === 'rename' ? await readJson(request) : null;
-    return adminAnswer(admin.act(route.act, body, readVisitor(request.headers)), token);
+    return adminAnswer(admin.act(route.act, body, readVisitor(request.headers)), cookie, token);
   }
-  return adminAnswer(admin.overview(), token);
+  return adminAnswer(admin.overview(), cookie, token);
 }
 
 /**
  * An admin answer, never cached. With a token it (re)sets the session cookie for another 30
  * days; with an empty one it clears the cookie.
  */
-function adminAnswer(body: unknown, token: string | undefined): Response {
+function adminAnswer(body: unknown, cookie: AdminCookie, token: string | undefined): Response {
   const response = Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
   if (token !== undefined) {
     const maxAge = token ? ADMIN_CONFIG.sessionMs / 1000 : 0;
     response.headers.set(
       'Set-Cookie',
-      `${ADMIN_CONFIG.cookieName}=${token}; HttpOnly; Secure; SameSite=Strict; ` +
+      `${cookie.name}=${token}; HttpOnly; ${cookie.secure ? 'Secure; ' : ''}SameSite=Strict; ` +
         `Path=${ADMIN_CONFIG.cookiePath}; Max-Age=${maxAge}`,
     );
   }

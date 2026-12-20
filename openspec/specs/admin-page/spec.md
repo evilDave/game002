@@ -9,16 +9,39 @@ and the leaderboards, and lets them look after the records.
 
 ### Requirement: Password sign-in
 
-The admin page SHALL be at `/admin` on the Cloudflare copy and under `npm start`, linked from
-nowhere, and SHALL ask for a password. The server SHALL check the password against the Worker
-secret `ADMIN_PASSWORD` in constant time. A right password SHALL start a session kept in an
-`HttpOnly`, `Secure` cookie that lasts 30 days and is renewed whenever it is used. When the
-secret is not set, every sign-in SHALL be refused. The GitHub Pages copy SHALL have no admin page.
+The admin page SHALL be at `/admin` on every copy, where an admin signs in, and SHALL ask for a
+password. It SHALL have a "Back to game" button, going to the game's own address. The game links
+to it only from the foyer's Admin button, for an admin already signed in.
+
+Where the game has its records server (`npm start` and the Cloudflare copy), the server SHALL check
+the password against the Worker secret `ADMIN_PASSWORD` in constant time (`admin` under
+`npm start`). A right password SHALL start a session kept in an `HttpOnly` cookie that lasts 30
+days and is renewed whenever it is used, so it outlasts the browser being closed, until the admin
+signs out. On Cloudflare the cookie SHALL be `Secure`. The local server's cookie SHALL NOT be
+`Secure`, so a browser keeps it over plain `http` (a phone on the tailnet), and SHALL carry the
+local server's port in its name, so each checkout keeps its own sign-in. When the secret is not
+set, every sign-in SHALL be refused.
+
+The GitHub Pages copy has no server: its page SHALL check the password in the browser against a
+salted hash its build makes from the secret `PAGES_ADMIN_PASSWORD`, keep the sign-in in the browser
+until "Sign out", and, signed in, show only that it is signed in. A new password SHALL end every
+earlier sign-in. Built without the secret, it SHALL refuse every sign-in.
 
 #### Scenario: Right password
 
 - **WHEN** the owner gives the right password
-- **THEN** the page shows the admin tables, and stays signed in on reload
+- **THEN** the page shows the admin tables, and stays signed in on reload and after the browser
+  is closed and opened again
+
+#### Scenario: Over Tailscale
+
+- **WHEN** the owner signs in to a local copy from a phone through the tailnet, over plain `http`
+- **THEN** they stay signed in, as on `localhost`
+
+#### Scenario: GitHub Pages
+
+- **WHEN** the owner gives the Pages copy's password on its admin page
+- **THEN** the page says they are signed in, and the game's foyer shows Dev and Admin
 
 #### Scenario: Password not set
 

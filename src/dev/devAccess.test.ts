@@ -2,78 +2,66 @@ import { describe, expect, it } from 'vitest';
 import { DevGate, devMenuAccess } from './devAccess';
 
 describe('devMenuAccess', () => {
-  it('opens the dev menu when running locally with npm start', () => {
-    expect(devMenuAccess({ devServer: true, deployTarget: undefined })).toBe('open');
+  it('puts the dev menu behind an admin sign-in when running locally with npm start', () => {
+    expect(devMenuAccess({ devServer: true, deployTarget: undefined, pagesPassword: false })).toBe(
+      'admin',
+    );
   });
 
-  it('opens the dev menu on the GitHub Pages copy', () => {
-    expect(devMenuAccess({ devServer: false, deployTarget: 'pages' })).toBe('open');
+  it('puts the dev menu behind an admin sign-in on the Cloudflare copy', () => {
+    expect(
+      devMenuAccess({ devServer: false, deployTarget: 'cloudflare', pagesPassword: false }),
+    ).toBe('admin');
   });
 
-  it('puts the dev menu behind the admin password on the Cloudflare copy', () => {
-    expect(devMenuAccess({ devServer: false, deployTarget: 'cloudflare' })).toBe('password');
+  it('puts the dev menu behind the Pages copy’s own password, when it was built with one', () => {
+    expect(devMenuAccess({ devServer: false, deployTarget: 'pages', pagesPassword: true })).toBe(
+      'admin',
+    );
+    expect(devMenuAccess({ devServer: false, deployTarget: 'pages', pagesPassword: false })).toBe(
+      'off',
+    );
   });
 
   it('has no dev menu in a build that does not say where it is deployed', () => {
-    expect(devMenuAccess({ devServer: false, deployTarget: undefined })).toBe('off');
-    expect(devMenuAccess({ devServer: false, deployTarget: '' })).toBe('off');
-    expect(devMenuAccess({ devServer: false, deployTarget: 'Pages' })).toBe('off');
+    for (const deployTarget of [undefined, '', 'Pages']) {
+      expect(devMenuAccess({ devServer: false, deployTarget, pagesPassword: true })).toBe('off');
+    }
   });
 });
 
 describe('DevGate', () => {
-  function gate(access: 'open' | 'password' | 'off', signedIn: boolean, rightPassword: boolean) {
-    const calls = { asked: 0, prompted: 0 };
+  function gate(access: 'admin' | 'off', signedIn: boolean) {
+    const calls = { asked: 0 };
     const devGate = new DevGate(access, {
       signedIn: async () => {
         calls.asked++;
         return signedIn;
       },
-      askPassword: async () => {
-        calls.prompted++;
-        return rightPassword;
-      },
     });
     return { devGate, calls };
   }
 
-  it('is open with no questions where the menu needs no password', async () => {
-    const { devGate, calls } = gate('open', false, false);
+  it('opens for a browser signed in as admin, asking only once', async () => {
+    const { devGate, calls } = gate('admin', true);
     expect(await devGate.check()).toBe(true);
-    expect(await devGate.unlock()).toBe(true);
-    expect(calls).toEqual({ asked: 0, prompted: 0 });
-  });
-
-  it('never opens where there is no menu', async () => {
-    const { devGate, calls } = gate('off', true, true);
-    expect(await devGate.check()).toBe(false);
-    expect(await devGate.unlock()).toBe(false);
-    expect(calls).toEqual({ asked: 0, prompted: 0 });
-  });
-
-  it('opens without the password when the browser is signed in to admin', async () => {
-    const { devGate, calls } = gate('password', true, false);
-    expect(await devGate.unlock()).toBe(true);
-    expect(calls).toEqual({ asked: 1, prompted: 0 });
-    expect(await devGate.unlock()).toBe(true);
+    expect(await devGate.check()).toBe(true);
     expect(calls.asked).toBe(1);
   });
 
-  it('asks for the password when not signed in, and opens only if it is right', async () => {
-    expect(await gate('password', false, true).devGate.unlock()).toBe(true);
-    expect(await gate('password', false, false).devGate.unlock()).toBe(false);
+  it('stays shut for a browser not signed in', async () => {
+    expect(await gate('admin', false).devGate.check()).toBe(false);
   });
 
-  it('checks the session without asking for the password', async () => {
-    const { devGate, calls } = gate('password', false, true);
+  it('never opens where there is no menu, without asking', async () => {
+    const { devGate, calls } = gate('off', true);
     expect(await devGate.check()).toBe(false);
-    expect(calls).toEqual({ asked: 1, prompted: 0 });
+    expect(calls.asked).toBe(0);
   });
 
   it('stays shut when the server does not answer', async () => {
-    const devGate = new DevGate('password', {
+    const devGate = new DevGate('admin', {
       signedIn: () => Promise.reject(new Error('offline')),
-      askPassword: async () => true,
     });
     expect(await devGate.check()).toBe(false);
   });

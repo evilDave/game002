@@ -31,10 +31,13 @@ export const TEXTS = {
   noBest: '—',
   finished: 'Finished',
   newBest: 'New best!',
-  /** Asking for the admin password before the dev menu opens on the Cloudflare copy. */
-  adminPasswordPrompt: 'Admin password, for the dev menu',
-  adminSignIn: 'Sign in',
+  /** The foyer's buttons for a signed-in admin: the dev menu, and the admin page. */
+  devButton: 'Dev',
+  adminButton: 'Admin',
+  /** Why signing in as admin failed. */
   adminRefused: 'The server did not sign you in',
+  adminWrongPassword: 'Wrong password',
+  adminNotSetUp: 'Admin is not set up',
   /** Shown at the finish when a dev-menu setting has changed the car (decision 23). */
   tunedNotKept: 'Car tuned in the dev menu: time not kept',
   record: 'Record',

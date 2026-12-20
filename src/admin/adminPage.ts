@@ -3,23 +3,30 @@ import type {
   AdminOverview,
   AdminPlayer,
   AdminRenameRequest,
-  AdminSessionAnswer,
-  AdminSignInRequest,
 } from '../../shared/adminProtocol';
 import { MAX_NAME_LENGTH } from '../../shared/names';
 import { PATHS } from '../../shared/protocol';
 import { formatTime } from '../hud/formatTime';
 import { actRequest, confirmation, logWords, type Subject } from './actions';
 import { ago, place, when } from './format';
+import { adminSession, SIGNS_IN_IN_BROWSER } from './session';
 
 /**
- * The admin page: a password form, then everything the server knows about players, runs and the
- * leaderboards, with buttons to look after them. Each action is confirmed first and kept in the
- * admin log. Player names are typed by players, so everything is written as text, never as HTML.
+ * The admin page, where an admin signs in on every copy (decision 37): a password form, then
+ * everything the server knows about players, runs and the leaderboards, with buttons to look after
+ * them. Each action is confirmed first and kept in the admin log. Player names are typed by
+ * players, so everything is written as text, never as HTML. The GitHub Pages copy has no server,
+ * so there it only signs in and out. A sign-in lasts until "Sign out", and opens the foyer's Dev
+ * and Admin buttons in the game.
  */
 
 /** The server, from the admin page at `/admin/`. */
 const API = '../api/';
+/** The game, from the admin page: locally, over Tailscale, on Cloudflare and on Pages alike. */
+const GAME = '../';
+const TITLE = 'game002 admin';
+
+const session = adminSession(API);
 
 const root = document.getElementById('admin')!;
 
@@ -152,19 +159,36 @@ async function api(method: string, path: string, body?: unknown): Promise<Respon
 }
 
 async function start(): Promise<void> {
+  let signedIn: boolean;
   try {
-    const response = await api('GET', PATHS.adminSession);
-    if (!response.ok) throw new Error(String(response.status));
-    const session = (await response.json()) as AdminSessionAnswer;
-    if (session.signedIn) await showOverview();
-    else showSignIn();
+    signedIn = await session.signedIn();
   } catch {
     showProblem('The server did not answer. This page works only where the game has its server.');
+    return;
   }
+  if (signedIn) await showSignedIn();
+  else showSignIn();
+}
+
+/** What a signed-in admin sees: the overview, or on Pages, which has no server, only a note. */
+async function showSignedIn(): Promise<void> {
+  if (SIGNS_IN_IN_BROWSER) showPagesSignedIn();
+  else await showOverview();
+}
+
+/** The page's heading, with "Back to game" and anything else at the top. */
+function pageHeader(...extra: Node[]): HTMLElement {
+  const back = el('a', { className: 'back', text: 'Back to game' });
+  back.href = GAME;
+  return el('header', {}, el('h1', { text: TITLE }), ...extra, back);
+}
+
+function signOutButton(): HTMLButtonElement {
+  return button('Sign out', () => void session.signOut().then(() => showSignIn()), 'quiet');
 }
 
 function showProblem(text: string): void {
-  root.replaceChildren(el('h1', { text: 'game002 admin' }), el('p', { className: 'error', text }));
+  root.replaceChildren(pageHeader(), el('p', { className: 'error', text }));
 }
 
 function showSignIn(message = ''): void {
@@ -173,40 +197,38 @@ function showSignIn(message = ''): void {
   input.autocomplete = 'current-password';
   input.placeholder = 'Password';
   input.required = true;
-  const button = el('button', { text: 'Sign in' });
-  button.type = 'submit';
+  const signIn = el('button', { text: 'Sign in' });
+  signIn.type = 'submit';
   const error = el('p', { className: 'error', text: message });
-  const form = el('form', { className: 'sign-in' }, input, button, error);
+  const form = el('form', { className: 'sign-in' }, input, signIn, error);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    button.disabled = true;
+    signIn.disabled = true;
     error.textContent = '';
-    void signIn(input.value).then((problem) => {
-      button.disabled = false;
-      if (problem) {
-        error.textContent = problem;
-        input.select();
+    void session.signIn(input.value).then(async (problem) => {
+      signIn.disabled = false;
+      if (problem === null) {
+        await showSignedIn();
+        return;
       }
+      error.textContent = problem;
+      input.select();
     });
   });
-  root.replaceChildren(el('h1', { text: 'game002 admin' }), form);
+  root.replaceChildren(pageHeader(), form);
   input.focus();
 }
 
-/** Signs in; gives what went wrong, or null once signed in. */
-async function signIn(password: string): Promise<string | null> {
-  try {
-    const body: AdminSignInRequest = { password };
-    const response = await api('POST', PATHS.adminSession, body);
-    if (response.ok) {
-      await showOverview();
-      return null;
-    }
-    const answer = (await response.json().catch(() => ({}))) as { error?: string };
-    return answer.error ?? `Refused (${response.status})`;
-  } catch {
-    return 'The server did not answer.';
-  }
+/** Signed in on the GitHub Pages copy, whose records are kept in each browser. */
+function showPagesSignedIn(): void {
+  root.replaceChildren(
+    pageHeader(el('span', { className: 'as-of' }), signOutButton()),
+    el('p', {
+      text:
+        'Signed in. In the game, the foyer’s Dev button opens the dev menu. This copy keeps ' +
+        'records in each browser, so there is nothing more to show here.',
+    }),
+  );
 }
 
 async function showOverview(): Promise<void> {
@@ -225,17 +247,10 @@ async function showOverview(): Promise<void> {
 function render(o: AdminOverview): void {
   const refresh = el('button', { text: 'Refresh' });
   refresh.addEventListener('click', () => void showOverview());
-  const signOut = el('button', { text: 'Sign out', className: 'quiet' });
-  signOut.addEventListener('click', () => {
-    void api('DELETE', PATHS.adminSession).then(() => showSignIn());
-  });
-  const header = el(
-    'header',
-    {},
-    el('h1', { text: 'game002 admin' }),
+  const header = pageHeader(
     el('span', { className: 'as-of', text: `as of ${when(o.now, o.now)}` }),
     refresh,
-    signOut,
+    signOutButton(),
   );
 
   const c = o.counts;
