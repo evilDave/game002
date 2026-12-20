@@ -10,6 +10,7 @@ import {
   type NamedRunRow,
   type PlayerRow,
   type PlayerStanding,
+  type PlayerRunRow,
   type PlayerSummary,
   type RecordsStorage,
   type RunRow,
@@ -523,6 +524,47 @@ export class SqlRecordsStorage implements RecordsStorage {
         gatesCleared: row.gates_cleared,
         gatesTotal: row.gates_total,
         tuned: row.tuned === 1,
+      }));
+  }
+
+  playerRuns(track: string, keyHash: string, limit: number): PlayerRunRow[] {
+    return this.sql
+      .exec<{
+        key_hash: string;
+        track: string;
+        started_at: number;
+        ended_at: number;
+        ending: RunEnding;
+        time_seconds: number | null;
+        gates_cleared: number;
+        gates_total: number;
+        tuned: number;
+        fastest_before: number | null;
+      }>(
+        `SELECT runs.*, (
+           SELECT MIN(earlier.time_seconds) FROM runs AS earlier
+           WHERE earlier.key_hash = runs.key_hash AND earlier.track = runs.track
+             AND earlier.ending = 'finished' AND earlier.tuned = 0
+             AND earlier.rowid < runs.rowid
+         ) AS fastest_before
+         FROM runs WHERE key_hash = ? AND track = ?
+         ORDER BY rowid DESC LIMIT ?`,
+        keyHash,
+        track,
+        limit,
+      )
+      .toArray()
+      .map((row) => ({
+        keyHash: row.key_hash,
+        track: row.track,
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        ending: row.ending,
+        timeSeconds: row.time_seconds,
+        gatesCleared: row.gates_cleared,
+        gatesTotal: row.gates_total,
+        tuned: row.tuned === 1,
+        fastestBefore: row.fastest_before,
       }));
   }
 

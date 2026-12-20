@@ -1,3 +1,4 @@
+import type { RecentRun } from '../../shared/protocol';
 import type { BestRun, RecordStore } from './records';
 
 const DATABASE = 'game002';
@@ -49,6 +50,14 @@ export class BrowserRecordStore implements RecordStore {
 
   async saveMarkTile(trackKey: string, index: number, image: Blob): Promise<void> {
     await this.put(`${trackKey}/tile/${index}`, image);
+  }
+
+  async loadRecentRuns(trackKey: string): Promise<RecentRun[]> {
+    return (await this.get<RecentRun[]>(`${trackKey}/recent`)) ?? [];
+  }
+
+  async saveRecentRuns(trackKey: string, runs: RecentRun[]): Promise<void> {
+    await this.put(`${trackKey}/recent`, runs);
   }
 
   async clear(trackKey: string): Promise<void> {

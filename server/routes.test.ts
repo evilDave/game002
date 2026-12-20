@@ -59,6 +59,11 @@ describe('parseRoute', () => {
     expect(route('GET', 'crew')).toEqual({ error: 405 });
   });
 
+  it('knows the player’s recent runs', () => {
+    expect(route('GET', 'tracks/abc123/recent')).toEqual({ kind: 'recent', track: 'abc123' });
+    expect(route('POST', 'tracks/abc123/recent')).toEqual({ error: 405 });
+  });
+
   it('knows the admin requests', () => {
     expect(route('GET', 'admin/session')).toEqual({ kind: 'adminSession', action: 'ask' });
     expect(route('POST', 'admin/session')).toEqual({ kind: 'adminSession', action: 'signIn' });

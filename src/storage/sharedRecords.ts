@@ -1,5 +1,6 @@
-import type { BoardAnswer, BoardEntry, PlayerAnswer } from '../../shared/protocol';
+import type { BoardAnswer, BoardEntry, PlayerAnswer, RecentRun } from '../../shared/protocol';
 import { SERVER_CONFIG } from '../config/server';
+import { onLocalClock } from '../hud/recentRuns';
 import type { MarkSegment } from '../rules/marks';
 import { BROWSER_PAGE, Heartbeat } from './heartbeat';
 import { MarksOutbox } from './marksOutbox';
@@ -43,15 +44,23 @@ export class SharedRecords {
     });
   }
 
-  /** Everything for the start: the player, the whole picture, the board, and both lines. */
-  async load(): Promise<SharedView & { best: BestRun | null }> {
+  /**
+   * Everything for the start: the player, the whole picture, the board, both lines and the
+   * player's recent runs.
+   */
+  async load(): Promise<SharedView & { best: BestRun | null; recent: RecentRun[] }> {
     this.player = await this.client.player();
     const view = await this.fetchView();
     const mine = this.board.you ? await this.client.line(this.track, 'mine') : null;
     const you = this.board.you;
     const best =
       you && mine ? { timeSeconds: you.timeSeconds, segments: mine, splits: you.splits } : null;
-    return { ...view, best };
+    // The recent runs are only shown: without them the rest still plays.
+    const recent = await this.client
+      .recentRuns(this.track)
+      .then((answer) => onLocalClock(answer, Date.now()))
+      .catch(() => []);
+    return { ...view, best, recent };
   }
 
   /** Sends the run's marks, then fetches what changed: tiles, the board and the record line. */

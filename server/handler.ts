@@ -19,6 +19,7 @@ const NEEDS_PLAYER: ReadonlySet<Route['kind']> = new Set([
   'line',
   'here',
   'log',
+  'recent',
 ]);
 
 type AdminRoute = Extract<Route, { kind: 'adminSession' | 'adminOverview' | 'adminAct' }>;
@@ -97,6 +98,10 @@ export async function handle(
       case 'crew':
         await service.runCrewNow();
         return Response.json({ ok: true });
+      case 'recent':
+        return Response.json(service.recentRuns(route.track, keyHash), {
+          headers: { 'Cache-Control': 'no-store' },
+        });
     }
   } catch (error) {
     if (error instanceof HttpError) return refuse(error.status, error.message);

@@ -11,6 +11,7 @@ import {
   type LineOwner,
   type MarksAnswer,
   type PlayerAnswer,
+  type RecentRunsAnswer,
   type RunAnswer,
   type RunLogRequest,
 } from '../../shared/protocol';
@@ -88,6 +89,11 @@ export class ServerClient {
         ? undefined
         : AbortSignal.timeout(SERVER_CONFIG.requestTimeoutSeconds * 1000),
     }).catch(() => undefined);
+  }
+
+  /** The player's own latest runs on the track. */
+  async recentRuns(track: string): Promise<RecentRunsAnswer> {
+    return (await this.call('GET', PATHS.recent(track))).json();
   }
 
   /** The heartbeat: tells the server the player is still playing this track. */

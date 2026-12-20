@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AdminOverview } from '../shared/adminProtocol';
-import { PLAYER_KEY_HEADER, TILES_WIPE_HEADER, type BoardAnswer } from '../shared/protocol';
+import {
+  PLAYER_KEY_HEADER,
+  TILES_WIPE_HEADER,
+  type BoardAnswer,
+  type RecentRunsAnswer,
+} from '../shared/protocol';
 import { packSegments } from '../shared/segmentCodec';
 import { unpackTileBundle } from '../shared/tileBundle';
 import { AdminService } from './admin';
@@ -179,6 +184,34 @@ describe('handle', () => {
     expect((await request('POST', `tracks/${TRACK}/here`)).status).toBe(401);
     expect((await request('POST', `tracks/${TRACK}/log`, undefined, log)).status).toBe(401);
     expect((await request('POST', `tracks/${TRACK}/log`, ALICE, '{}')).status).toBe(400);
+  });
+});
+
+describe('recent runs', () => {
+  const log = (key: string, ending: string) =>
+    request(
+      'POST',
+      `tracks/${TRACK}/log`,
+      key,
+      JSON.stringify({ ending, elapsedSeconds: 61, gatesCleared: 4, tuned: false }),
+    );
+
+  it('answers only the asking player’s own runs', async () => {
+    await log(ALICE, 'restarted');
+    await log(BOB, 'left');
+    await log(BOB, 'left');
+    const response = await request('GET', `tracks/${TRACK}/recent`, ALICE);
+    expect(response.status).toBe(200);
+    const answer = (await response.json()) as RecentRunsAnswer;
+    expect(answer.runs.map((run) => run.ending)).toEqual(['restarted']);
+  });
+
+  it('needs a player key', async () => {
+    expect((await request('GET', `tracks/${TRACK}/recent`)).status).toBe(401);
+  });
+
+  it('refuses an unknown track', async () => {
+    expect((await request('GET', 'tracks/nope/recent', ALICE)).status).toBe(404);
   });
 });
 
