@@ -1,5 +1,12 @@
-import type { AdminAct, AdminLogEntry } from '../../shared/adminProtocol';
+import {
+  fastestBest,
+  type AdminAct,
+  type AdminLogEntry,
+  type AdminOverview,
+  type AdminPlayer,
+} from '../../shared/adminProtocol';
 import { PATHS } from '../../shared/protocol';
+import { formatTime } from '../hud/formatTime';
 
 /**
  * What the admin page says about each action: the request it makes, the confirmation it asks
@@ -19,6 +26,8 @@ export interface Confirmation {
   title: string;
   /** What will change, in a sentence or two. */
   text: string;
+  /** What will change, point by point, before the text; empty for most actions. */
+  points: string[];
   /** The label of the button that does it. */
   button: string;
   /** Whether to ask for a new name. */
@@ -37,6 +46,8 @@ export function actRequest(act: AdminAct): { method: string; path: string } {
       return { method: 'POST', path: PATHS.adminStanding(act.id, act.action) };
     case 'deletePlayer':
       return { method: 'DELETE', path: PATHS.adminPlayer(act.id) };
+    case 'joinPlayer':
+      return { method: 'POST', path: PATHS.adminJoin(act.id) };
     case 'removeBest':
       return { method: 'DELETE', path: PATHS.adminBest(act.track, act.id) };
     case 'clearMarks':
@@ -49,12 +60,16 @@ export function named(subject: { name: string; id: string }): string {
   return `${subject.name || '—'} (${subject.id})`;
 }
 
-/** What the page asks before doing an action, naming what it changes. */
-export function confirmation(act: AdminAct, subject: Subject): Confirmation {
+/** What the page asks before doing an action, naming what it changes (joins: `joinConfirmation`). */
+export function confirmation(
+  act: Exclude<AdminAct, { action: 'joinPlayer' }>,
+  subject: Subject,
+): Confirmation {
   const who = named(subject);
   const ask = (title: string, text: string, button: string): Confirmation => ({
     title,
     text,
+    points: [],
     button,
     asksName: false,
   });
@@ -63,6 +78,7 @@ export function confirmation(act: AdminAct, subject: Subject): Confirmation {
       return {
         title: `Rename ${who}`,
         text: 'Their new name shows on every leaderboard. They can still change it themselves.',
+        points: [],
         button: 'Rename',
         asksName: true,
       };
@@ -112,6 +128,131 @@ export function confirmation(act: AdminAct, subject: Subject): Confirmation {
   }
 }
 
+/**
+ * What the page asks before joining duplicate players to their main player: what moves, and whose
+ * standing goes on. The leaderboard lines the joined player will have are `joinedBests`.
+ */
+export function joinConfirmation(main: AdminPlayer, duplicates: AdminPlayer[]): Confirmation {
+  const call = caller([main, ...duplicates]);
+  const m = call(main);
+  const names = listed(duplicates.map(call));
+  const one = duplicates.length === 1;
+  const points = duplicates.map(
+    (d) => `${call(d)}’s ${count(d.runs, 'run')} and ${count(d.visits, 'visit')} join ${m}’s.`,
+  );
+  points.push(
+    `${names} ${one ? 'leaves' : 'leave'} the players list, and a browser with ` +
+      `${one ? 'its id' : 'any of their ids'} plays as ${m} from now on, under the name ` +
+      `${main.name || '—'}.`,
+  );
+  for (const d of duplicates)
+    if (d.hidden || d.banned)
+      points.push(`${call(d)} is ${standing(d)}; ${m} stays ${standing(main)}, as it is now.`);
+  return {
+    title: `Join ${listed(duplicates.map(named))} to ${named(main)}?`,
+    text:
+      'This cannot be undone. A best set aside is kept in the admin log, so it could be put ' +
+      'back by hand.',
+    points,
+    button: 'Join',
+    asksName: false,
+  };
+}
+
+/** The joined player's line on one track's leaderboard. */
+export interface JoinedBest {
+  track: string;
+  /** The place others will see it at, among the leaderboard shown; null if hidden or banned. */
+  place: number | null;
+  timeSeconds: number;
+  achievedAt: number;
+  /** Whose time it was. */
+  from: string;
+  /** The times set aside, in words: "dkc’s 1:10.00". */
+  setAside: string[];
+}
+
+/**
+ * The leaderboard lines the main player will have once the duplicates are joined to it, on each
+ * track where any of them has a best: the fastest of their times, the place it will have among
+ * the others on the leaderboard, and the times set aside.
+ */
+export function joinedBests(
+  main: AdminPlayer,
+  duplicates: AdminPlayer[],
+  boards: AdminOverview['boards'],
+): JoinedBest[] {
+  const group = [main, ...duplicates];
+  const call = caller(group);
+  const ids = new Set(group.map((p) => p.id));
+  const rows: JoinedBest[] = [];
+  for (const { track, entries } of boards) {
+    const bests = group.flatMap((p) => {
+      const best = p.bests.find((b) => b.track === track);
+      return best ? [{ ...best, who: call(p) }] : [];
+    });
+    if (bests.length === 0) continue;
+    const stays = fastestBest(bests);
+    const ahead = entries.filter(
+      (e) =>
+        e.place !== null &&
+        !ids.has(e.id) &&
+        (e.timeSeconds < stays.timeSeconds ||
+          (e.timeSeconds === stays.timeSeconds && e.achievedAt < stays.achievedAt)),
+    ).length;
+    rows.push({
+      track,
+      place: main.hidden || main.banned ? null : ahead + 1,
+      timeSeconds: stays.timeSeconds,
+      achievedAt: stays.achievedAt,
+      from: stays.who,
+      setAside: bests
+        .filter((b) => b !== stays)
+        .map((b) => `${b.who}’s ${formatTime(b.timeSeconds)}`),
+    });
+  }
+  return rows;
+}
+
+/**
+ * The players that could be joined to the main player: the others, those with the main player's
+ * name (ignoring case and spaces) first, as likely duplicates, each group in the order given.
+ */
+export function joinCandidates<T extends { id: string; name: string }>(main: T, players: T[]): T[] {
+  const key = (p: T) => p.name.trim().toLowerCase();
+  const others = players.filter((p) => p.id !== main.id);
+  return [
+    ...others.filter((p) => key(p) === key(main)),
+    ...others.filter((p) => key(p) !== key(main)),
+  ];
+}
+
+/**
+ * How the join's wording calls each player: by name, and by id too where two share a name, or
+ * differ only in case or spaces (DKC and dkc).
+ */
+function caller(group: AdminPlayer[]): (p: AdminPlayer) => string {
+  const shared = new Set(group.map((p) => p.name.trim().toLowerCase())).size < group.length;
+  return (p) => (shared ? named(p) : p.name || '—');
+}
+
+/** "Alice", "Alice and Bob", "Alice, Bob and Carol". */
+function listed(items: string[]): string {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
+/** "hidden and banned", "hidden", "banned" or "shown". */
+function standing(p: AdminPlayer): string {
+  return (
+    [p.hidden ? 'hidden' : '', p.banned ? 'banned' : ''].filter(Boolean).join(' and ') || 'shown'
+  );
+}
+
+/** "1 run", "12 runs". */
+function count(n: number, thing: string): string {
+  return `${n} ${thing}${n === 1 ? '' : 's'}`;
+}
+
 const DONE: Record<AdminAct['action'], string> = {
   rename: 'Renamed',
   hide: 'Hid',
@@ -121,6 +262,7 @@ const DONE: Record<AdminAct['action'], string> = {
   deletePlayer: 'Deleted',
   removeBest: 'Removed the best of',
   clearMarks: 'Cleared the tyre marks',
+  joinPlayer: 'Joined to',
 };
 
 /** What an admin log entry says was done: "Removed the best of Alice (0123abcd) on test1: 1:01.50". */

@@ -69,6 +69,8 @@ export const PATHS = {
     `admin/players/${id}/${action}`,
   /** Deleting a player (DELETE). */
   adminPlayer: (id: string) => `admin/players/${id}`,
+  /** Joining duplicate players, named in the body, to their main player `id` (POST). */
+  adminJoin: (id: string) => `admin/players/${id}/join`,
   /** Removing a player's best on a track (DELETE). */
   adminBest: (track: string, id: string) => `admin/tracks/${track}/bests/${id}`,
   /** Clearing a track's tyre marks (DELETE). */

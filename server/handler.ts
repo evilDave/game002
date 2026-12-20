@@ -45,7 +45,7 @@ export async function handle(
     if (NEEDS_PLAYER.has(route.kind) && !validKey) {
       throw new HttpError(401, 'A player key is needed');
     }
-    const keyHash = validKey ? await sha256(key) : '';
+    const keyHash = validKey ? service.mainKey(await sha256(key)) : '';
     const visitor = readVisitor(request.headers);
     // A banned player is refused everything that carries their key.
     if (validKey && service.refuses(keyHash, visitor, { visit: route.kind === 'player' })) {
@@ -147,7 +147,10 @@ async function handleAdmin(
   }
   if (!live) return refuse(401, 'Sign in first');
   if (route.kind === 'adminAct') {
-    const body = route.act.action === 'rename' ? await readJson(request) : null;
+    const body =
+      route.act.action === 'rename' || route.act.action === 'joinPlayer'
+        ? await readJson(request)
+        : null;
     return adminAnswer(admin.act(route.act, body, readVisitor(request.headers)), cookie, token);
   }
   return adminAnswer(admin.overview(), cookie, token);

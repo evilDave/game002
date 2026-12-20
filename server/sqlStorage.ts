@@ -2,6 +2,9 @@ import type { RunEnding } from '../shared/protocol';
 import {
   compareBests,
   compareLastSeen,
+  joinActivity,
+  joinRefusals,
+  type Activity,
   type BestRow,
   type AdminLogAction,
   type AdminLogRow,
@@ -13,6 +16,7 @@ import {
   type PlayerRunRow,
   type PlayerSummary,
   type RecordsStorage,
+  type Refusals,
   type RunRow,
   type Sighting,
   type TileRow,
@@ -116,6 +120,12 @@ export class SqlRecordsStorage implements RecordsStorage {
       track TEXT PRIMARY KEY,
       visited_at INTEGER NOT NULL
     )`);
+    // Keys of players joined to another, to the main player each now plays as: always the end of
+    // any chain of joins, since a join moves every key already joined to the duplicate on too.
+    sql.exec(`CREATE TABLE IF NOT EXISTS aliases (
+      key_hash TEXT PRIMARY KEY,
+      main_hash TEXT NOT NULL
+    )`);
   }
 
   player(keyHash: string): PlayerRow | undefined {
@@ -182,6 +192,78 @@ export class SqlRecordsStorage implements RecordsStorage {
     this.sql.exec('DELETE FROM players WHERE key_hash = ?', keyHash);
   }
 
+  mainKey(keyHash: string): string {
+    return (
+      this.sql
+        .exec<{ main_hash: string }>('SELECT main_hash FROM aliases WHERE key_hash = ?', keyHash)
+        .toArray()[0]?.main_hash ?? keyHash
+    );
+  }
+
+  joinPlayer(duplicate: string, main: string): void {
+    this.sql.exec('UPDATE runs SET key_hash = ? WHERE key_hash = ?', main, duplicate);
+    const [mainVisits, mainRefusals] = this.visitsOf(main);
+    const [duplicateVisits, duplicateRefusals] = this.visitsOf(duplicate);
+    const visits = joinActivity(mainVisits, duplicateVisits);
+    const refusals = joinRefusals(mainRefusals, duplicateRefusals);
+    this.sql.exec(
+      `UPDATE players SET first_seen = ?, last_seen = ?, visits = ?, last_ip = ?, last_country = ?,
+         last_city = ?, last_track = ?, refused = ?, last_refused = ?
+       WHERE key_hash = ?`,
+      visits.firstSeen,
+      visits.lastSeen,
+      visits.visits,
+      visits.lastIp,
+      visits.lastCountry,
+      visits.lastCity,
+      visits.lastTrack,
+      refusals.refused,
+      refusals.lastRefused,
+      main,
+    );
+    this.sql.exec('UPDATE aliases SET main_hash = ? WHERE main_hash = ?', main, duplicate);
+    this.sql.exec(
+      `INSERT INTO aliases (key_hash, main_hash) VALUES (?, ?)
+       ON CONFLICT (key_hash) DO UPDATE SET main_hash = excluded.main_hash`,
+      duplicate,
+      main,
+    );
+    this.deletePlayer(duplicate);
+  }
+
+  /** A player's visits and refusals, as kept in their row. */
+  private visitsOf(keyHash: string): [Activity, Refusals] {
+    const row = this.sql
+      .exec<{
+        first_seen: number | null;
+        last_seen: number | null;
+        visits: number;
+        last_ip: string;
+        last_country: string;
+        last_city: string;
+        last_track: string;
+        refused: number;
+        last_refused: number | null;
+      }>(
+        `SELECT first_seen, last_seen, visits, last_ip, last_country, last_city, last_track,
+           refused, last_refused FROM players WHERE key_hash = ?`,
+        keyHash,
+      )
+      .one();
+    return [
+      {
+        firstSeen: row.first_seen,
+        lastSeen: row.last_seen,
+        visits: row.visits,
+        lastIp: row.last_ip,
+        lastCountry: row.last_country,
+        lastCity: row.last_city,
+        lastTrack: row.last_track,
+      },
+      { refused: row.refused, lastRefused: row.last_refused },
+    ];
+  }
+
   best(track: string, keyHash: string): BestRow | undefined {
     const row = this.sql
       .exec<{ time_seconds: number; achieved_at: number; splits: string | null }>(
@@ -243,6 +325,25 @@ export class SqlRecordsStorage implements RecordsStorage {
           splits: readSplits(row.splits),
         },
         line: new Uint8Array(row.line),
+      }));
+  }
+
+  allBests(): BestRow[] {
+    return this.sql
+      .exec<{
+        track: string;
+        key_hash: string;
+        time_seconds: number;
+        achieved_at: number;
+        splits: string | null;
+      }>('SELECT track, key_hash, time_seconds, achieved_at, splits FROM bests')
+      .toArray()
+      .map((row) => ({
+        track: row.track,
+        keyHash: row.key_hash,
+        timeSeconds: row.time_seconds,
+        achievedAt: row.achieved_at,
+        splits: readSplits(row.splits),
       }));
   }
 
