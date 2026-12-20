@@ -54,6 +54,11 @@ describe('parseRoute', () => {
     expect(route('GET', 'tracks/abc123/log')).toEqual({ error: 405 });
   });
 
+  it('knows running the track crew now', () => {
+    expect(route('POST', 'crew')).toEqual({ kind: 'crew' });
+    expect(route('GET', 'crew')).toEqual({ error: 405 });
+  });
+
   it('knows the admin requests', () => {
     expect(route('GET', 'admin/session')).toEqual({ kind: 'adminSession', action: 'ask' });
     expect(route('POST', 'admin/session')).toEqual({ kind: 'adminSession', action: 'signIn' });

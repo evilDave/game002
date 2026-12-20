@@ -2,6 +2,7 @@ import { CarSound } from './audio/carSound';
 import { CountdownBeep } from './audio/countdownBeep';
 import { AUDIO_CONFIG } from './config/audio';
 import { CAR_CONFIG } from './config/car';
+import { TRACK_CREW_CONFIG } from './config/crew';
 import { GATES_CONFIG } from './config/gates';
 import { MARKS_CONFIG } from './config/marks';
 import { RUN_CONFIG } from './config/run';
@@ -32,6 +33,7 @@ import {
   type RunState,
   type RunStep,
 } from './rules/run';
+import { crewVisitsDue } from './rules/crew';
 import { endedRunLog } from './rules/runLog';
 import { slideTestCar, type SlideTest } from './rules/slideTest';
 import { addSplit, compareSplit, splitOpacity, splitsForGates } from './rules/splits';
@@ -147,6 +149,7 @@ export class Game {
       store.loadMarkTiles(track.key),
     ]);
     await allMarks.restore(tiles);
+    await this.catchUpCrew();
     this.setBest(best);
     hud.showBest(best?.timeSeconds ?? null);
   }
@@ -261,6 +264,39 @@ export class Game {
     hud.showBest(null);
     if (this.shared) this.showShared(await this.shared.refreshBoard());
     if (this.mode === 'race') this.restart();
+  }
+
+  /**
+   * Dev menu: the track crew visits now, on the local records server or the browser's picture.
+   * Rejects if the server refuses (the deployed one always does).
+   */
+  async runCrewNow(): Promise<void> {
+    if (this.shared) {
+      this.showShared(await this.shared.runCrew());
+      return;
+    }
+    this.parts.allMarks.maintain(1);
+    localStorage.setItem(this.crewVisitKey(), String(Date.now()));
+    await this.saveMarks();
+  }
+
+  /** Where the browser keeps when the crew last visited its picture of this track. */
+  private crewVisitKey(): string {
+    return `game002.crewVisit.${this.parts.track.key}`;
+  }
+
+  /**
+   * The browser's picture catches up on the track crew's visits missed since the last one (one,
+   * the first time), and is saved.
+   */
+  private async catchUpCrew(): Promise<void> {
+    const kept = localStorage.getItem(this.crewVisitKey());
+    const now = Date.now();
+    const visits = crewVisitsDue(kept === null ? undefined : Number(kept), now, TRACK_CREW_CONFIG);
+    if (visits === 0) return;
+    this.parts.allMarks.maintain(visits);
+    localStorage.setItem(this.crewVisitKey(), String(now));
+    await this.saveMarks();
   }
 
   /** Dev menu: throws the car into a slide test. False if there is no such ground near it. */

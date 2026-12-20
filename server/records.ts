@@ -9,7 +9,8 @@ import { knownTracks } from './tracks';
 /**
  * The one object holding every record in its own SQLite database. Cloudflare gives it one
  * request at a time, except while a request waits on something other than storage (see
- * `RecordsService.addMarks`).
+ * `RecordsService.addMarks`). Its alarm brings the track crew (`RecordsService.maintain`): at once
+ * the first time, then every day at the visit time.
  */
 export class Records extends DurableObject<Env> {
   private readonly service: RecordsService;
@@ -28,6 +29,17 @@ export class Records extends DurableObject<Env> {
       now: () => Date.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     });
+    void ctx.blockConcurrencyWhile(async () => {
+      if ((await ctx.storage.getAlarm()) === null) {
+        await ctx.storage.setAlarm(this.service.nextVisitAt());
+      }
+    });
+  }
+
+  /** The track crew's visit. If it fails, Cloudflare tries the alarm again. */
+  async alarm(): Promise<void> {
+    await this.service.maintain({ force: false });
+    await this.ctx.storage.setAlarm(this.service.nextVisitAt());
   }
 
   fetch(request: Request): Promise<Response> {

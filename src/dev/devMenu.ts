@@ -25,6 +25,11 @@ export interface DevActions {
    * kept in the browser without one. Rejects if the server refuses (the deployed one always does).
    */
   clearRecords(): Promise<void>;
+  /**
+   * The track crew visits now: on a local records server, or the picture kept in the browser
+   * without one. Rejects if the server refuses (the deployed one always does).
+   */
+  runCrew(): Promise<void>;
   /** The menu opened or closed. */
   onOpenChange(open: boolean): void;
   /** A tunable was changed, for anything drawn from it that has to be drawn again. */
@@ -131,6 +136,7 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
     <div class="dev-actions">
       <button data-id="clear">Clear tyre marks and times</button>
       <button data-id="reset">Reset everything</button>
+      <button data-id="crew">Run the crew now</button>
     </div>
     <label class="dev-track">Track <select data-id="track">${TRACKS.map(
       (entry) => `<option value="${entry.id}">${entry.name}</option>`,
@@ -150,6 +156,17 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
       clear.textContent = 'This server keeps its records';
     }
     setTimeout(() => (clear.textContent = label), 2000);
+  });
+  const crew = panel.querySelector<HTMLButtonElement>('[data-id="crew"]')!;
+  crew.addEventListener('click', async () => {
+    const label = crew.textContent;
+    try {
+      await actions.runCrew();
+      crew.textContent = 'The crew has been';
+    } catch {
+      crew.textContent = 'This server keeps the crew’s hours';
+    }
+    setTimeout(() => (crew.textContent = label), 2000);
   });
   panel.querySelector('[data-id="reset"]')!.addEventListener('click', () => {
     forgetDevSettings();

@@ -6,6 +6,9 @@ import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
+import { SurfaceMap } from '../shared/surfaceMap';
+import { TRACK_CREW_CONFIG } from './config/crew';
+import { GROUND_CONFIG } from './config/ground';
 import { MARKS_CONFIG } from './config/marks';
 import { RENDERING_CONFIG } from './config/rendering';
 import { TRACK_CONFIG } from './config/track';
@@ -16,7 +19,7 @@ import { devTrack } from './dev/devTrack';
 import { HandlingReadout } from './dev/handlingReadout';
 import { SoundOut } from './audio/soundOut';
 import { isCarTuned } from './dev/tunables';
-import { LINES_SECTION } from './dev/tunables';
+import { CREW_SECTION, LINES_SECTION } from './dev/tunables';
 import { Game } from './game';
 import { Hud } from './hud/hud';
 import { createMuteButton } from './hud/muteButton';
@@ -27,8 +30,10 @@ import { parseTrack } from './level/parseTrack';
 import { CarView } from './render/carView';
 import { FollowCamera } from './render/followCamera';
 import { GatesView } from './render/gatesView';
+import { KerbView } from './render/kerbView';
 import { createGroundView } from './render/groundView';
 import { MarkLayer } from './render/markLayer';
+import { createGroundSampler, surfaceShares } from './rules/ground';
 import { buildTrack } from './rules/track';
 import { BrowserRecordStore } from './storage/browserRecords';
 import { playerKey } from './storage/player';
@@ -49,7 +54,6 @@ sun.intensity = RENDERING_CONFIG.sunIntensity;
 
 const devGate = new DevGate(DEV_MENU_ACCESS, ADMIN_SESSION);
 const track = buildTrack(parseTrack((await devTrack(devGate)).text), TRACK_CONFIG);
-createGroundView(scene, track);
 const layerOptions = {
   widthM: track.widthM,
   heightM: track.heightM,
@@ -57,11 +61,18 @@ const layerOptions = {
   tileSizePx: MARKS_CONFIG.tileSizePx,
   tyreWidthM: MARKS_CONFIG.tyreWidthM,
 };
-const allMarks = new MarkLayer(scene, {
-  ...layerOptions,
-  name: 'all-marks',
-  heightAboveGroundM: 0.02,
-});
+// Where the tarmac and gravel are, for the track crew: recorded as the ground is painted, or,
+// should the ground's pixels not line up with the marks', worked out per tile when needed.
+const ground = createGroundSampler(track, GROUND_CONFIG);
+const surfaces = new SurfaceMap(layerOptions, (x, y) => surfaceShares(ground(x, y)));
+createGroundView(scene, track, surfaces);
+const allMarks = new MarkLayer(
+  scene,
+  { ...layerOptions, name: 'all-marks', heightAboveGroundM: 0.02 },
+  { surfaces, settings: TRACK_CREW_CONFIG },
+);
+// The kerbs show above every run's marks, and under the best and record lines.
+const kerbs = new KerbView(scene, track, 0.025);
 // The player's own best goes under the record's line, which is the brighter of the two.
 const bestMarks = new MarkLayer(scene, {
   ...layerOptions,
@@ -146,10 +157,12 @@ if (readout) {
     hud.title,
     {
       clearRecords: () => game.clearRecords(),
+      runCrew: () => game.runCrewNow(),
       throwCar: (where) => game.throwCar(where),
       showReadout: (visible) => readout.show(visible),
       onTuned: (tunable) => {
         if (tunable.section === LINES_SECTION) game.redrawLines();
+        if (tunable.section === CREW_SECTION) kerbs.build();
       },
       onOpenChange: (open) => {
         controls.active = !open && game.racing;

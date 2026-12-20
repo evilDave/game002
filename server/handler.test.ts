@@ -77,6 +77,19 @@ async function signIn(given = 'secret'): Promise<Response> {
 }
 
 describe('handle', () => {
+  it('runs the track crew now where clearing is allowed', async () => {
+    let clock = 0;
+    service = new RecordsService(storage, new Map([[TRACK, track]]), {
+      now: () => clock++,
+      random: () => 0.5,
+      allowClear: true,
+    });
+    const answer = await request('POST', 'crew', ALICE);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ok: true });
+    expect(storage.crewVisit(TRACK)).toBeDefined();
+  });
+
   it('answers the player, and renames them', async () => {
     const player = await request('GET', 'player', ALICE);
     expect(player.status).toBe(200);
@@ -138,6 +151,7 @@ describe('handle', () => {
     expect((await request('GET', 'tracks/nope/board')).status).toBe(404);
     expect((await request('POST', 'health')).status).toBe(405);
     expect((await request('POST', `tracks/${TRACK}/clear`, ALICE)).status).toBe(403);
+    expect((await request('POST', 'crew', ALICE)).status).toBe(403);
     expect((await request('PUT', 'player/name', ALICE, 'not json')).status).toBe(400);
   });
 

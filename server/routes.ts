@@ -14,6 +14,7 @@ export type Route =
   | { kind: 'clear'; track: string }
   | { kind: 'here'; track: string }
   | { kind: 'log'; track: string }
+  | { kind: 'crew' }
   | { kind: 'adminSession'; action: 'ask' | 'signIn' | 'signOut' }
   | { kind: 'adminOverview' }
   | { kind: 'adminAct'; act: AdminAct };
@@ -39,6 +40,7 @@ export function parseRoute(method: string, url: URL): Route | RouteError {
   if (path === 'health') return expect('GET', { kind: 'health' });
   if (path === 'player') return expect('GET', { kind: 'player' });
   if (path === 'player/name') return expect('PUT', { kind: 'rename' });
+  if (path === 'crew') return expect('POST', { kind: 'crew' });
   if (path === 'admin/session') {
     const action = ({ GET: 'ask', POST: 'signIn', DELETE: 'signOut' } as const)[method];
     return action ? { kind: 'adminSession', action } : { error: 405 };

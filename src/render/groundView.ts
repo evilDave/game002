@@ -7,15 +7,17 @@ import type { Scene } from '@babylonjs/core/scene';
 import { GROUND_CONFIG } from '../config/ground';
 import { createRandom } from '../random';
 import type { Track } from '../rules/track';
-import { createValueNoise } from './noise';
+import type { SurfaceMap } from '../../shared/surfaceMap';
+import { clamp01, createGroundSampler, surfaceShares } from '../rules/ground';
 
 type Rgb = [number, number, number];
 
 /**
  * Paints the whole ground once, when the track is built: grass, gravel, the road with its
- * shoulders, and the start and finish lines.
+ * shoulders, and the start and finish lines. Each pixel's surfaces go into `surfaces` as it is
+ * painted, for the track crew, when its pixels line up with the ground's.
  */
-export function createGroundView(scene: Scene, track: Track): void {
+export function createGroundView(scene: Scene, track: Track, surfaces: SurfaceMap): void {
   const g = GROUND_CONFIG;
   const ppm = g.pixelsPerMetre;
   const width = Math.round(track.widthM * ppm);
@@ -25,24 +27,17 @@ export function createGroundView(scene: Scene, track: Track): void {
   const image = context.createImageData(width, height);
   const data = image.data;
 
-  const broad = createValueNoise(g.seed, g.patchSizeM);
-  const fine = createValueNoise(g.seed + 3, g.patchSizeM * 0.45);
-  // Two layers, the second turned 45°, so the noise grid does not show as squares.
-  const patches = (x: number, y: number) =>
-    0.65 * broad(x, y) + 0.35 * fine((x + y) * Math.SQRT1_2, (y - x) * Math.SQRT1_2);
-  const wander = createValueNoise(g.seed + 1, 1.5);
+  const sample = createGroundSampler(track, g);
   const grain = createRandom(g.seed + 2);
-  const roadHalf = track.roadWidthM / 2;
-  const shoulderEdge = roadHalf + track.shoulderWidthM;
-  const blend = g.edgeBlendM;
+  const record = surfaces.options.pixelsPerMetre === ppm;
 
   for (let py = 0; py < height; py++) {
     const y = track.heightM - (py + 0.5) / ppm;
     for (let px = 0; px < width; px++) {
       const x = (px + 0.5) / ppm;
-      const patch = patches(x, y);
-      const edge = (wander(x, y) - 0.5) * 2 * g.edgeWanderM;
-      const gravelGround = smoothstep(0.42, 0.58, track.gravelAmount(x, y) + (patch - 0.5) * 0.25);
+      const here = sample(x, y);
+      const { patch, gravelGround, shoulder, road } = here;
+      if (record) surfaces.record(px, py, surfaceShares(here));
 
       // Open ground: grass in light and dark patches, or loose gravel.
       const grass = mix(
@@ -53,19 +48,10 @@ export function createGroundView(scene: Scene, track: Track): void {
       let colour = mix(grass, g.looseGravelColour, gravelGround);
 
       // The shoulder, then the road itself, each with a soft wandering edge.
-      const d = track.roadDistance(x, y) + edge;
-      if (d < shoulderEdge + blend) {
-        colour = mix(
-          colour,
-          g.looseGravelColour,
-          1 - smoothstep(shoulderEdge - blend, shoulderEdge + blend, d),
-        );
+      if (shoulder > 0 || road > 0) {
+        colour = mix(colour, g.looseGravelColour, shoulder);
         const roadSurface = mix(g.tarmacColour, g.packedGravelColour, gravelGround);
-        colour = mix(
-          colour,
-          roadSurface,
-          1 - smoothstep(roadHalf - blend / 2, roadHalf + blend / 2, d - edge * 0.6),
-        );
+        colour = mix(colour, roadSurface, road);
       }
 
       const speckle = (grain() - 0.5) * 2 * g.grainSteps;
@@ -140,13 +126,4 @@ function drawLines(context: CanvasRenderingContext2D, track: Track, ppm: number)
 
 function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-
-function clamp01(t: number): number {
-  return Math.max(0, Math.min(1, t));
-}
-
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp01((x - edge0) / (edge1 - edge0));
-  return t * t * (3 - 2 * t);
 }

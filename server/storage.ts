@@ -157,6 +157,10 @@ export interface RecordsStorage {
   /** Tiles changed after the given version, by index. */
   tilesSince(track: string, version: number): TileRow[];
 
+  /** When the track crew last visited the track, milliseconds since 1970. */
+  crewVisit(track: string): number | undefined;
+  saveCrewVisit(track: string, at: number): void;
+
   /** Forgets a track's bests, lines, tiles and version (players and run logs stay). */
   clearTrack(track: string): void;
   /**
@@ -230,6 +234,7 @@ export class MemoryStorage implements RecordsStorage {
   private readonly refusals = new Map<string, { count: number; last: number }>();
   private readonly cleared = new Map<string, number>();
   private readonly log: { entry: AdminLogRow; kept: KeptBest[] }[] = [];
+  private readonly crewVisits = new Map<string, number>();
 
   player(keyHash: string): PlayerRow | undefined {
     const player = this.playerRows.get(keyHash);
@@ -336,6 +341,14 @@ export class MemoryStorage implements RecordsStorage {
       .filter(([key, tile]) => key.startsWith(`${track}/`) && tile.version > version)
       .map(([, tile]) => tile)
       .sort((a, b) => a.index - b.index);
+  }
+
+  crewVisit(track: string): number | undefined {
+    return this.crewVisits.get(track);
+  }
+
+  saveCrewVisit(track: string, at: number): void {
+    this.crewVisits.set(track, at);
   }
 
   clearTrack(track: string): void {

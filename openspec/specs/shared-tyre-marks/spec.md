@@ -11,7 +11,9 @@ everyone has driven and the most-driven lines build up over time.
 
 The marks of every run, finished or not, by every player SHALL be added to one shared picture per
 track kept by the server. Marks SHALL never be taken out of it, except by clearing it during
-development or by the admin. The picture SHALL NOT record which player or run laid which mark.
+development or by the admin, and except that the track crew fades marks on tarmac and gravel and
+keeps each pixel within its surface's most (see `track-maintenance`). The picture SHALL NOT record
+which player or run laid which mark.
 
 #### Scenario: Unfinished run
 

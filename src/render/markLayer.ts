@@ -7,6 +7,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import {
   MarkTiles,
   type Colour,
+  type Crew,
   type MarkTilesOptions,
   type Pixels,
 } from '../../shared/markRaster';
@@ -39,11 +40,13 @@ export class MarkLayer {
   /** Tiles changed since they were last saved. */
   private readonly unsaved = new Set<number>();
 
+  /** With a crew, marks are kept within each surface's most and `maintain` fades them. */
   constructor(
     scene: Scene,
     private readonly options: MarkLayerOptions,
+    crew?: Crew,
   ) {
-    this.marks = new MarkTiles(options);
+    this.marks = new MarkTiles(options, crew);
     const { tileSizePx, pixelsPerMetre } = options;
     const tileM = tileSizePx / pixelsPerMetre;
     const material = (texture: DynamicTexture) => {
@@ -96,6 +99,17 @@ export class MarkLayer {
       this.markDirty(area.index, area.x, area.y, area.x + area.width, area.y + area.height);
       this.unsaved.add(area.index);
     }
+  }
+
+  /** The track crew's visit, `visits` times over; true if it changed anything. */
+  maintain(visits: number): boolean {
+    const size = this.options.tileSizePx;
+    const changed = this.marks.maintain(visits);
+    for (const index of changed) {
+      this.markDirty(index, 0, 0, size, size);
+      this.unsaved.add(index);
+    }
+    return changed.length > 0;
   }
 
   clear(): void {

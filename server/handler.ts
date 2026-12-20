@@ -94,6 +94,9 @@ export async function handle(
       case 'log':
         service.logRun(route.track, keyHash, await readJson(request));
         return Response.json({ ok: true });
+      case 'crew':
+        await service.runCrewNow();
+        return Response.json({ ok: true });
     }
   } catch (error) {
     if (error instanceof HttpError) return refuse(error.status, error.message);

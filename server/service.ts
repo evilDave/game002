@@ -14,8 +14,10 @@ import {
 } from '../shared/protocol';
 import { unpackSegments } from '../shared/segmentCodec';
 import { packTileBundle } from '../shared/tileBundle';
+import { TRACK_CREW_CONFIG } from '../src/config/crew';
 import { SURFACE_CONFIG } from '../src/config/surfaces';
 import { checkSplits } from '../src/rules/splits';
+import { nextCrewVisit } from '../src/rules/crew';
 import type { MarkSegment } from '../src/rules/marks';
 import type { BoardRow, PlayerRow, RecordsStorage } from './storage';
 import { checkRunTime, checkSegmentsOnMap, type TrackInfo } from './tracks';
@@ -186,14 +188,13 @@ export class RecordsService {
     if (packed.byteLength > LIMITS.maxMarksBytes)
       throw new HttpError(413, 'Too many marks at once');
     const segments = this.unpackOnMap(packed, info);
-    const tiles = new MarkTiles(info.tiles);
+    const tiles = this.markTiles(info);
     const loaded = new Set<number>();
     for (const segment of segments) {
       for (const index of tiles.tilesNear(segment)) {
         if (loaded.has(index)) continue;
         loaded.add(index);
-        const kept = this.storage.tile(track, index);
-        if (kept) tiles.setPixels(index, new Uint8ClampedArray((await gunzip(kept.pixels)).buffer));
+        await this.loadTile(track, tiles, index);
       }
     }
     const changed = new Set<number>();
@@ -201,15 +202,84 @@ export class RecordsService {
       const colour = SURFACE_CONFIG[segment.surface].markColour;
       for (const area of tiles.draw(segment, colour, segment.alpha)) changed.add(area.index);
     }
+    return { version: await this.saveTiles(track, tiles, changed) };
+  }
+
+  /**
+   * The track crew's visit: fades the marks on tarmac and gravel of every track that is due (never
+   * visited, or a visit time passed since its last visit), or of every track when forced. It waits
+   * its turn with the mark sends, so the two never draw on the same tile at once.
+   */
+  maintain({ force }: { force: boolean }): Promise<void> {
+    const result = this.marksQueue.then(() => this.maintainNow(force));
+    this.marksQueue = result.catch(() => undefined);
+    return result;
+  }
+
+  /** Runs the crew now, from the dev menu: only where clearing is allowed (local development). */
+  runCrewNow(): Promise<void> {
+    if (!this.options.allowClear) throw new HttpError(403, 'The crew keeps its own hours here');
+    return this.maintain({ force: true });
+  }
+
+  /** When the crew should next come: now if a track has never been visited. */
+  nextVisitAt(): number {
+    const now = this.options.now();
+    let soonest = Infinity;
+    for (const track of this.tracks.keys()) {
+      const last = this.storage.crewVisit(track);
+      soonest = Math.min(soonest, last === undefined ? now : this.nextVisitAfter(last));
+    }
+    return Math.max(now, soonest === Infinity ? this.nextVisitAfter(now) : soonest);
+  }
+
+  private async maintainNow(force: boolean): Promise<void> {
+    const now = this.options.now();
+    for (const [track, info] of this.tracks) {
+      const last = this.storage.crewVisit(track);
+      if (!force && last !== undefined && this.nextVisitAfter(last) > now) continue;
+      if (info.surfaces) {
+        const tiles = this.markTiles(info);
+        for (const { index } of this.storage.tilesSince(track, 0)) {
+          await this.loadTile(track, tiles, index);
+        }
+        await this.saveTiles(track, tiles, new Set(tiles.maintain(1)));
+      }
+      this.storage.saveCrewVisit(track, now);
+    }
+  }
+
+  private nextVisitAfter(time: number): number {
+    return nextCrewVisit(time, {
+      hour: TRACK_CREW_CONFIG.visitHour,
+      timeZone: TRACK_CREW_CONFIG.visitTimeZone,
+    });
+  }
+
+  /** A track's tiles to draw on, looked after by the crew where its surfaces are known. */
+  private markTiles(info: TrackInfo): MarkTiles {
+    return new MarkTiles(
+      info.tiles,
+      info.surfaces && { surfaces: info.surfaces, settings: TRACK_CREW_CONFIG },
+    );
+  }
+
+  private async loadTile(track: string, tiles: MarkTiles, index: number): Promise<void> {
+    const kept = this.storage.tile(track, index);
+    if (kept) tiles.setPixels(index, new Uint8ClampedArray((await gunzip(kept.pixels)).buffer));
+  }
+
+  /** Keeps the changed tiles under one new version of the track, and gives the track's version. */
+  private async saveTiles(track: string, tiles: MarkTiles, changed: Set<number>): Promise<number> {
     let version = this.storage.trackVersion(track);
-    if (changed.size === 0) return { version };
+    if (changed.size === 0) return version;
     version += 1;
     for (const index of changed) {
       const pixels = new Uint8Array(tiles.pixels(index)!.buffer);
       this.storage.saveTile(track, { index, version, pixels: await gzip(pixels) });
     }
     this.storage.saveTrackVersion(track, version);
-    return { version };
+    return version;
   }
 
   /** The track's tiles changed after a version, gzipped, in one bundle with the latest version. */

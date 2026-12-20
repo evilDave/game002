@@ -58,6 +58,17 @@ for example:
 
 The port picking is in [scripts/devPorts.ts](scripts/devPorts.ts).
 
+### The track crew
+
+So tyre marks never hide the road, a track crew looks after the tarmac and gravel (the plan is the
+OpenSpec change in [openspec/changes/archive/2026-12-20-maintain-the-track/](openspec/changes/archive/2026-12-20-maintain-the-track/)).
+Each pixel's marks can grow no darker than its surface allows, and once a day, at 04:00 UK time,
+the crew fades them; grass is left alone. On the server a Durable Object alarm brings the crew: at
+once the first time the object starts after it was added, then every day. Without a server the
+game catches up on missed visits when it loads. The values are in
+[src/config/crew.ts](src/config/crew.ts), and the dev menu's "Run the crew now" brings it to the
+local server (refused by the deployed one) or to the picture kept in the browser.
+
 To check the server is up, open `/api/health` at the game's address (such as
 <http://localhost:5173/api/health>); it answers `{"ok":true,...}`.
 

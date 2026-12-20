@@ -1,9 +1,12 @@
 import type { MarkTilesOptions } from '../shared/markRaster';
 import { LIMITS } from '../shared/protocol';
+import { SurfaceMap } from '../shared/surfaceMap';
+import { GROUND_CONFIG } from '../src/config/ground';
 import { MARKS_CONFIG } from '../src/config/marks';
 import { TRACK_CONFIG } from '../src/config/track';
 import { parseTrack } from '../src/level/parseTrack';
 import { TRACKS } from '../src/level/tracks';
+import { createGroundSampler, surfaceShares } from '../src/rules/ground';
 import type { MarkSegment } from '../src/rules/marks';
 import { buildTrack } from '../src/rules/track';
 
@@ -18,6 +21,11 @@ export interface TrackInfo {
   gates: number;
   /** How the track's tyre-mark tiles are laid out, the same as in the game. */
   tiles: MarkTilesOptions;
+  /**
+   * Where the track's tarmac and gravel are, for the track crew, worked out per tile when first
+   * needed. Without it the crew leaves the track alone, as if all grass.
+   */
+  surfaces?: SurfaceMap;
 }
 
 let known: Map<string, TrackInfo> | undefined;
@@ -34,19 +42,22 @@ export function knownTracks(): Map<string, TrackInfo> {
       const b = track.centreline[i];
       roadLength += Math.hypot(b.x - a.x, b.y - a.y);
     }
+    const tiles: MarkTilesOptions = {
+      widthM: track.widthM,
+      heightM: track.heightM,
+      pixelsPerMetre: MARKS_CONFIG.pixelsPerMetre,
+      tileSizePx: MARKS_CONFIG.tileSizePx,
+      tyreWidthM: MARKS_CONFIG.tyreWidthM,
+    };
+    const ground = createGroundSampler(track, GROUND_CONFIG);
     known.set(track.key, {
       key: track.key,
       widthM: track.widthM,
       heightM: track.heightM,
       minTimeSeconds: roadLength / LIMITS.maxAverageSpeedMps,
       gates: track.gates.length,
-      tiles: {
-        widthM: track.widthM,
-        heightM: track.heightM,
-        pixelsPerMetre: MARKS_CONFIG.pixelsPerMetre,
-        tileSizePx: MARKS_CONFIG.tileSizePx,
-        tyreWidthM: MARKS_CONFIG.tyreWidthM,
-      },
+      tiles,
+      surfaces: new SurfaceMap(tiles, (x, y) => surfaceShares(ground(x, y))),
     });
   }
   return known;
