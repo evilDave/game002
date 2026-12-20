@@ -48,6 +48,18 @@ export const TEXTS = {
   nameFailed: 'Couldn’t reach the server. Try again in a moment.',
   /** The player's place on the leaderboard, shown at the finish. */
   place: 'Leaderboard place',
+  /** The player's recent runs in the foyer. */
+  recentRuns: 'Recent runs',
+  noRuns: 'No runs yet',
+  /** How a run that did not finish ended: at a restart, or back to the foyer or the page closed. */
+  endings: { restarted: 'Restarted', left: 'Left' },
+  /** "Restarted at 3 / 9 gates". */
+  gatesReached: 'at',
+  gatesWord: 'gates',
+  /** Marks on a recent run: a new best, and a run with the car tuned in the dev menu. */
+  newBestMark: '★',
+  tunedMark: 'tuned',
+  justNow: 'just now',
   restartPrompt: 'Enter for the foyer · R to go again',
   touchRestartPrompt: 'Tap here for the foyer · ↻ to go again',
 };

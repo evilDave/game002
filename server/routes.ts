@@ -15,6 +15,7 @@ export type Route =
   | { kind: 'here'; track: string }
   | { kind: 'log'; track: string }
   | { kind: 'crew' }
+  | { kind: 'recent'; track: string }
   | { kind: 'adminSession'; action: 'ask' | 'signIn' | 'signOut' }
   | { kind: 'adminOverview' }
   | { kind: 'adminAct'; act: AdminAct };
@@ -25,7 +26,7 @@ export interface RouteError {
 }
 
 const TRACK_PATH =
-  /^tracks\/([A-Za-z0-9]{1,32})\/(board|lines\/record|lines\/mine|runs|marks|tiles|clear|here|log)$/;
+  /^tracks\/([A-Za-z0-9]{1,32})\/(board|lines\/record|lines\/mine|runs|marks|tiles|clear|here|log|recent)$/;
 
 /** A player as the admin names them: the start of their key's hash, in lowercase hex. */
 const ADMIN_PLAYER = /^admin\/players\/([0-9a-f]{4,64})(?:\/(name|hide|unhide|ban|unban))?$/;
@@ -98,6 +99,8 @@ export function parseRoute(method: string, url: URL): Route | RouteError {
       return expect('POST', { kind: 'here', track });
     case 'log':
       return expect('POST', { kind: 'log', track });
+    case 'recent':
+      return expect('GET', { kind: 'recent', track });
     default:
       return expect('POST', { kind: 'clear', track });
   }

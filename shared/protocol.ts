@@ -23,6 +23,8 @@ export const PLAYER_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 export const LIMITS = {
   /** Places shown at the top of a leaderboard. */
   boardSize: 10,
+  /** A player's runs given in their recent runs, newest first. */
+  recentRuns: 5,
   /** Largest packed marks a request may carry, bytes: what fits in a page-closing request. */
   maxMarksBytes: 64 * 1024,
   /** Largest packed best line, bytes: about 12 minutes of driving. */
@@ -54,6 +56,8 @@ export const PATHS = {
   log: (track: string) => `tracks/${track}/log`,
   /** Runs the track crew now, on every track (local development only). */
   crew: 'crew',
+  /** The asking player's own recent runs on the track. */
+  recent: (track: string) => `tracks/${track}/recent`,
   /** Signing in to admin (POST), asking whether signed in (GET), signing out (DELETE). */
   adminSession: 'admin/session',
   /** Everything the admin page shows. */
@@ -134,4 +138,26 @@ export interface RunLogRequest {
   gatesCleared: number;
   /** Whether any car or surface setting differed from its config value. */
   tuned: boolean;
+}
+
+/** One of a player's recent runs on a track. */
+export interface RecentRun {
+  /** When it ended, milliseconds since 1970, by the clock of whoever kept it. */
+  endedAt: number;
+  ending: RunEnding;
+  /** The finish time for a finished run, otherwise null. */
+  timeSeconds: number | null;
+  gatesCleared: number;
+  gatesTotal: number;
+  /** Whether any car or surface setting differed from its config value. */
+  tuned: boolean;
+  /** Whether the run was faster than every earlier finish: a new best when it was driven. */
+  newBest: boolean;
+}
+
+export interface RecentRunsAnswer {
+  /** The server's time when it answered, milliseconds since 1970, to set its runs' times by. */
+  now: number;
+  /** The player's latest runs on the track, newest first, at most `LIMITS.recentRuns`. */
+  runs: RecentRun[];
 }

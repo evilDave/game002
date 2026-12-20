@@ -3,7 +3,7 @@
 ## Purpose
 
 Lets the owner see who plays and how: each player's visits and where they connect from, who
-is playing now, and every run they drive.
+is playing now, and every run they drive. Lets each player see their own recent runs.
 
 ## Requirements
 
@@ -86,3 +86,34 @@ count, or whose track is unknown.
 
 - **WHEN** a run log claims 12 gates on a track with 9
 - **THEN** the server refuses it and keeps nothing
+
+### Requirement: Players see their own recent runs
+
+The foyer SHALL show the player their last 5 runs on the stage, newest first, below the
+leaderboard: how long ago each ended, the time of a finish or how a run that did not finish
+ended and how many gates it cleared, a star on a run that was a new best, and "tuned" on a run
+driven with the car tuned. With shared records the server SHALL give a player only their own
+runs, found by their player key; a run SHALL be starred when it was an untuned finish faster than
+every earlier untuned finish the player logged on the track and than any best kept from before it
+ended. Without the server the game SHALL keep the last 5 runs in the browser. On an upright phone
+the list SHALL be folded away under its heading, which opens it.
+
+#### Scenario: Only the player's own runs
+
+- **WHEN** two players have driven the same stage and one asks for their recent runs
+- **THEN** the server answers with that player's runs only
+
+#### Scenario: A new best
+
+- **WHEN** a player finishes in 68 seconds after earlier untuned finishes of 70 and 72 seconds
+- **THEN** that run shows with a star, and the earlier 72 does not
+
+#### Scenario: Tuned run
+
+- **WHEN** a player finishes faster than ever with the car tuned in the dev menu
+- **THEN** the run shows marked "tuned", without a star, and later finishes are judged without it
+
+#### Scenario: Without the server
+
+- **WHEN** the game plays with records kept in the browser and the page is reloaded
+- **THEN** the foyer still shows the last runs driven in that browser

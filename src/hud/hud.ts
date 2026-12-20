@@ -1,14 +1,17 @@
-import type { BoardAnswer, BoardEntry } from '../../shared/protocol';
+import type { BoardAnswer, BoardEntry, RecentRun } from '../../shared/protocol';
+import { RECENT_RUNS_CONFIG } from '../config/recentRuns';
 import { TEXTS } from '../config/texts';
 import { boardHtml, escapeHtml } from './board';
 import type { ArrowPlacement } from './edgeArrow';
 import { SPLITS_CONFIG } from '../config/splits';
 import type { SplitComparison } from '../rules/splits';
 import { formatSplit, formatTime } from './formatTime';
+import { recentRunsHtml } from './recentRuns';
 
 /**
  * The HTML laid over the game: in a race the times, gates, countdown and messages; between races
- * the foyer's panel, with the leaderboard, the name button and the way into a race.
+ * the foyer's panel, with the leaderboard, the name button, the player's recent runs and the way
+ * into a race.
  */
 export class Hud {
   private readonly time: HTMLElement;
@@ -26,6 +29,8 @@ export class Hud {
   private readonly foyerBest: HTMLElement;
   private readonly foyerBestTime: HTMLElement;
   private readonly foyerName: HTMLButtonElement;
+  private readonly recentList: HTMLElement;
+  private recentRuns: readonly RecentRun[] = [];
   readonly title: HTMLElement;
   /** Shared records: whether there are any, and the board. */
   private shared = false;
@@ -63,6 +68,10 @@ export class Hud {
         <div class="foyer-best" data-id="foyer-best"><span>${TEXTS.best}</span> <b data-id="foyer-best-time">${TEXTS.noBest}</b></div>
         <div class="foyer-board" data-id="foyer-board"></div>
         <button class="name-button" data-id="foyer-name"></button>
+        <div class="recent" data-id="recent">
+          <button class="recent-toggle" data-id="recent-toggle">${TEXTS.recentRuns}<span class="recent-arrow"></span></button>
+          <div class="recent-list" data-id="recent-list"></div>
+        </div>
       </div>`;
     document.body.appendChild(root);
     const find = (id: string) => root.querySelector(`[data-id="${id}"]`) as HTMLElement;
@@ -82,6 +91,19 @@ export class Hud {
     this.foyerBest = find('foyer-best');
     this.foyerBestTime = find('foyer-best-time');
     this.foyerName = find('foyer-name') as HTMLButtonElement;
+    this.recentList = find('recent-list');
+    // On an upright phone the recent runs are folded away, and their heading opens them.
+    const recent = find('recent');
+    const recentToggle = find('recent-toggle');
+    recentToggle.addEventListener('click', () => {
+      recentToggle.blur();
+      recent.classList.toggle('open');
+    });
+    // Keeps "2 min ago" true while the player stays in the foyer.
+    window.setInterval(() => {
+      if (document.body.classList.contains('in-foyer')) this.drawRecentRuns();
+    }, RECENT_RUNS_CONFIG.refreshSeconds * 1000);
+    this.drawRecentRuns();
     // Let go of the buttons once used, so Enter or Space afterwards is the game's, not a click.
     this.foyerName.addEventListener('click', () => {
       this.foyerName.blur();
@@ -113,6 +135,7 @@ export class Hud {
     document.body.classList.toggle('in-foyer', open);
     document.body.classList.remove('foyer-overlay-hidden');
     if (open) {
+      this.drawRecentRuns();
       this.hideMessage();
       this.showCountdown('');
       this.showGateArrow(null);
@@ -142,6 +165,16 @@ export class Hud {
   private placeHtml(): string {
     const you = this.board.you ?? this.board.top.find((e) => e.you);
     return you ? `${TEXTS.place} <b>${you.place}</b>` : '';
+  }
+
+  /** The player's recent runs, newest first, with their end times on this device's clock. */
+  showRecentRuns(runs: readonly RecentRun[]): void {
+    this.recentRuns = runs;
+    this.drawRecentRuns();
+  }
+
+  private drawRecentRuns(): void {
+    this.recentList.innerHTML = recentRunsHtml(this.recentRuns, Date.now());
   }
 
   showPlayerName(name: string): void {

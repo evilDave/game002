@@ -167,6 +167,90 @@ body {
   pointer-events: auto;
 }
 
+/* The player's recent runs, below the leaderboard. */
+.recent {
+  margin-top: 14px;
+}
+
+/* A heading, except on an upright phone, where it opens and folds the list (below). */
+.recent-toggle {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: none;
+  border: none;
+  padding: 0;
+  pointer-events: none;
+}
+
+.recent-runs {
+  margin: 4px auto 0;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-runs td {
+  padding: 1px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.recent-runs td:first-child {
+  text-align: right;
+  opacity: 0.75;
+}
+
+/* A new best, in the silvery blue of the player's own best line. */
+.recent-runs tr.best {
+  color: #a0b9eb;
+  font-weight: 700;
+}
+
+.recent-runs tr.tuned td:last-child {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.recent-empty {
+  margin: 4px 0 0;
+  font-size: 15px;
+  opacity: 0.8;
+}
+
+/* On an upright phone the list is folded away under its heading, which opens it. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .recent-toggle {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 6px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 6px;
+    background: rgba(20, 24, 20, 0.6);
+  }
+
+  .recent-arrow::after {
+    content: ' ▸';
+  }
+
+  .recent.open .recent-arrow::after {
+    content: ' ▾';
+  }
+
+  .recent:not(.open) .recent-list {
+    display: none;
+  }
+
+  .recent-runs {
+    font-size: 14px;
+  }
+
+  .recent-runs td {
+    padding: 1px 5px;
+  }
+}
+
 .name-dialog {
   position: fixed;
   inset: 0;

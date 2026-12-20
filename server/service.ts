@@ -9,6 +9,7 @@ import {
   type LineOwner,
   type MarksAnswer,
   type PlayerAnswer,
+  type RecentRunsAnswer,
   type RunAnswer,
   type RunLogRequest,
 } from '../shared/protocol';
@@ -107,6 +108,32 @@ export class RecordsService {
       gatesTotal: info.gates,
       tuned: log.tuned,
     });
+  }
+
+  /**
+   * The player's own latest runs on the track, never anyone else's. A run is starred as a new
+   * best when it was an untuned finish faster than every earlier one in the log, and than the
+   * best kept before it ended (a best may be older than the log).
+   */
+  recentRuns(track: string, keyHash: string): RecentRunsAnswer {
+    this.track(track);
+    const kept = this.storage.best(track, keyHash);
+    const runs = this.storage.playerRuns(track, keyHash, LIMITS.recentRuns).map((run) => {
+      const time = run.timeSeconds;
+      const beatsLog = run.fastestBefore === null || (time !== null && time < run.fastestBefore);
+      const beatsKept =
+        !kept || kept.achievedAt > run.endedAt || (time !== null && time < kept.timeSeconds);
+      return {
+        endedAt: run.endedAt,
+        ending: run.ending,
+        timeSeconds: time,
+        gatesCleared: run.gatesCleared,
+        gatesTotal: run.gatesTotal,
+        tuned: run.tuned,
+        newBest: run.ending === 'finished' && time !== null && !run.tuned && beatsLog && beatsKept,
+      };
+    });
+    return { now: this.options.now(), runs };
   }
 
   rename(keyHash: string, body: unknown): PlayerAnswer {

@@ -118,6 +118,11 @@ export interface AdminLogRow {
 
 export type AdminLogAction = AdminAction;
 
+/** One of a player's runs, with the fastest untuned finish they logged on the track before it. */
+export interface PlayerRunRow extends RunRow {
+  fastestBefore: number | null;
+}
+
 export interface RecordsStorage {
   player(keyHash: string): PlayerRow | undefined;
   savePlayer(player: PlayerRow): void;
@@ -178,6 +183,8 @@ export interface RecordsStorage {
   addRun(run: RunRow): void;
   /** The latest runs, newest first. */
   runs(limit: number): NamedRunRow[];
+  /** A player's latest runs on a track, newest first. */
+  playerRuns(track: string, keyHash: string, limit: number): PlayerRunRow[];
   /** Runs and finishes that ended at or after a time. */
   countRuns(since: number): { runs: number; finishes: number };
   /** How many players have a best on the track. */
@@ -420,6 +427,19 @@ export class MemoryStorage implements RecordsStorage {
       .sort((a, b) => b.endedAt - a.endedAt)
       .slice(0, limit)
       .map((run) => ({ ...run, name: this.playerRows.get(run.keyHash)?.name ?? '' }));
+  }
+
+  playerRuns(track: string, keyHash: string, limit: number): PlayerRunRow[] {
+    const rows: PlayerRunRow[] = [];
+    let fastest: number | null = null;
+    for (const run of this.runLog) {
+      if (run.track !== track || run.keyHash !== keyHash) continue;
+      rows.push({ ...run, fastestBefore: fastest });
+      if (run.ending === 'finished' && !run.tuned && run.timeSeconds !== null) {
+        fastest = fastest === null ? run.timeSeconds : Math.min(fastest, run.timeSeconds);
+      }
+    }
+    return rows.reverse().slice(0, limit);
   }
 
   countRuns(since: number): { runs: number; finishes: number } {

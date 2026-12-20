@@ -9,17 +9,19 @@ import { RUN_CONFIG } from './config/run';
 import { SLIDE_TEST_CONFIG } from './config/slideTest';
 import { SPLITS_CONFIG } from './config/splits';
 import { SURFACE_CONFIG } from './config/surfaces';
+import { RECENT_RUNS_CONFIG } from './config/recentRuns';
 import { TEXTS } from './config/texts';
 import { edgeArrow } from './hud/edgeArrow';
 import type { Hud } from './hud/hud';
 import { openNameDialog } from './hud/nameDialog';
+import { addRecentRun } from './hud/recentRuns';
 import type { Controls } from './input/controls';
 import type { LookControls } from './input/lookControls';
 import type { CarView } from './render/carView';
 import type { FollowCamera } from './render/followCamera';
 import type { GatesView } from './render/gatesView';
 import type { MarkLayer } from './render/markLayer';
-import type { RunEnding } from '../shared/protocol';
+import type { RecentRun, RunEnding, RunLogRequest } from '../shared/protocol';
 import { lineAlpha, ownLineStyle, type LineStyle } from './rules/lines';
 import type { CarInput, CarState, WheelState } from './rules/car';
 import { engineAtIdle, soundMix, stepEngine, type EngineState } from './rules/carSound';
@@ -107,6 +109,8 @@ export class Game {
   private axles: RunStep['axles'] = null;
   /** True once the dev menu has thrown the car this run, so its time counts as a tuned car's. */
   private thrown = false;
+  /** The player's latest runs on this track, newest first, shown in the foyer. */
+  private recentRuns: RecentRun[] = [];
 
   constructor(private readonly parts: GameParts) {
     const { controls, hud, look, carView } = parts;
@@ -144,14 +148,16 @@ export class Game {
   /** Loads the marks and best run kept in the browser, for playing without the server. */
   async loadRecords(): Promise<void> {
     const { store, track, allMarks, hud } = this.parts;
-    const [best, tiles] = await Promise.all([
+    const [best, tiles, recent] = await Promise.all([
       store.loadBest(track.key),
       store.loadMarkTiles(track.key),
+      store.loadRecentRuns(track.key),
     ]);
     await allMarks.restore(tiles);
     await this.catchUpCrew();
     this.setBest(best);
     hud.showBest(best?.timeSeconds ?? null);
+    this.showRecentRuns(recent);
   }
 
   /** Loads this track's shared records from the server, and keeps them from now on. */
@@ -163,6 +169,7 @@ export class Game {
     this.showShared(view);
     this.setBest(view.best);
     this.parts.hud.showBest(view.best?.timeSeconds ?? null);
+    this.showRecentRuns(view.recent);
     // The player is here from the moment the game opens, in the foyer or racing.
     shared.startHeartbeat();
   }
@@ -262,6 +269,8 @@ export class Game {
     this.recordSplits = null;
     this.holdsRecord = false;
     hud.showBest(null);
+    // The server keeps its run logs through a clear; the browser's go with the rest.
+    if (!this.shared) this.showRecentRuns([]);
     if (this.shared) this.showShared(await this.shared.refreshBoard());
     if (this.mode === 'race') this.restart();
   }
@@ -458,10 +467,10 @@ export class Game {
     const { hud, store, track, controls } = this.parts;
     const tuned = this.tuned();
     this.finishedAt = performance.now();
-    this.logRunEnded('finished');
     // A tuned car's time is never a best, wherever records are kept (decision 23), nor is a
     // time with the car thrown by the dev menu.
     const newBest = !tuned && isNewBest(time, this.best?.timeSeconds ?? null);
+    this.logRunEnded('finished', false, newBest);
     if (newBest) {
       const best = { timeSeconds: time, segments: this.runSegments, splits: this.runSplits };
       this.setBest(best);
@@ -477,12 +486,36 @@ export class Game {
     }
   }
 
-  /** Logs the run as it ends, if it is one to log (see `endedRunLog`), with shared records only. */
-  private logRunEnded(ending: RunEnding, pageClosing = false): void {
-    const shared = this.shared;
-    if (!shared) return;
+  /**
+   * Logs the run as it ends, if it is one to log (see `endedRunLog`): to the server with shared
+   * records, and into the player's recent runs either way.
+   */
+  private logRunEnded(ending: RunEnding, pageClosing = false, newBest = false): void {
     const log = endedRunLog(this.run, ending, this.tuned());
-    if (log) shared.client.logRun(shared.track, log, pageClosing);
+    if (!log) return;
+    if (this.shared) this.shared.client.logRun(this.shared.track, log, pageClosing);
+    this.addRecentRun(log, newBest);
+  }
+
+  /** Adds a run that has just ended to the recent runs: kept in the browser without the server. */
+  private addRecentRun(log: RunLogRequest, newBest: boolean): void {
+    const { track, store } = this.parts;
+    const run: RecentRun = {
+      endedAt: Date.now(),
+      ending: log.ending,
+      timeSeconds: log.ending === 'finished' ? log.elapsedSeconds : null,
+      gatesCleared: log.gatesCleared,
+      gatesTotal: track.gates.length,
+      tuned: log.tuned,
+      newBest,
+    };
+    this.showRecentRuns(addRecentRun(this.recentRuns, run, RECENT_RUNS_CONFIG.shown));
+    if (!this.shared) void store.saveRecentRuns(track.key, this.recentRuns);
+  }
+
+  private showRecentRuns(runs: RecentRun[]): void {
+    this.recentRuns = runs;
+    this.parts.hud.showRecentRuns(runs);
   }
 
   /** True when the car is tuned, or was thrown by the dev menu this run. */
