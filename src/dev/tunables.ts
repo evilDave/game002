@@ -131,6 +131,7 @@ function soundTunables(): Tunable[] {
   const squeal = AUDIO_CONFIG.squeal as unknown as Record<string, unknown>;
   const gravel = AUDIO_CONFIG.gravel as unknown as Record<string, unknown>;
   const grass = AUDIO_CONFIG.grass as unknown as Record<string, unknown>;
+  const spin = AUDIO_CONFIG.pullAwaySpin as unknown as Record<string, unknown>;
   return [
     t(S, a, 'masterVolume', 'Overall volume', '0–1', 0, 1, 0.05),
     t(S, a, 'beepVolume', 'Countdown beeps volume', '0–1', 0, 1, 0.01),
@@ -140,7 +141,8 @@ function soundTunables(): Tunable[] {
     t(S, engine, 'idleRpm', 'Engine idle', 'rpm', 400, 2000, 50),
     t(S, engine, 'redlineRpm', 'Engine red line', 'rpm', 4000, 10000, 100),
     t(S, engine, 'freeRevRpm', 'Engine revs, no gear in', 'rpm', 1000, 10000, 100),
-    t(S, engine, 'pullAwayRpm', 'Engine pulling away', 'rpm', 1000, 6000, 100),
+    t(S, engine, 'pullAwayRpm', 'Engine over-rev pulling away', 'rpm', 0, 7000, 100),
+    t(S, engine, 'pullAwayEndMps', 'Engine over-rev gone by', 'm/s', 1, 40, 0.5),
     ...AUDIO_CONFIG.engine.gearTopSpeedsMps.map((_, i) =>
       t(
         S,
@@ -180,6 +182,9 @@ function soundTunables(): Tunable[] {
     t(S, squeal, 'jitterShare', 'Squeal pitch shake', 'share of pitch', 0, 0.2, 0.005),
     t(S, squeal, 'roughness', 'Squeal rasp', '0–1', 0, 1, 0.05),
     t(S, squeal, 'roughnessHz', 'Squeal rasp speed', 'Hz', 1, 200, 1),
+    t(S, spin, 'slipMps', 'Pull-away chirp', 'm/s slide', 0, 10, 0.1),
+    t(S, spin, 'startMps', 'Pull-away chirp starts at', 'm/s', 0, 3, 0.1),
+    t(S, spin, 'endMps', 'Pull-away chirp gone by', 'm/s', 0.5, 15, 0.5),
     t(S, gravel, 'rollVolume', 'Gravel volume rolling', '0–1', 0, 1, 0.01),
     t(S, gravel, 'slideVolume', 'Gravel volume sliding', '0–1', 0, 1, 0.01),
     t(S, gravel, 'fullSpeedMps', 'Gravel loudest at speed', 'm/s', 1, 60, 1),

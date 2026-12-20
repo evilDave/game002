@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIO_CONFIG } from '../config/audio';
+import { AUDIO_CONFIG, type EngineSoundConfig } from '../config/audio';
 import type { Surface } from '../config/surfaces';
 import type { WheelState } from './car';
 import {
@@ -15,8 +15,13 @@ const E = AUDIO_CONFIG.engine;
 const dt = 1 / 60;
 
 /** Steps the engine for `seconds` with the same input. */
-function run(state: EngineState, input: EngineInput, seconds: number): EngineState {
-  for (let t = 0; t < seconds; t += dt) state = stepEngine(state, input, E, dt);
+function run(
+  state: EngineState,
+  input: EngineInput,
+  seconds: number,
+  config: EngineSoundConfig = E,
+): EngineState {
+  for (let t = 0; t < seconds; t += dt) state = stepEngine(state, input, config, dt);
   return state;
 }
 
@@ -41,15 +46,45 @@ describe('stepEngine', () => {
     expect(settled.rpm).toBe(E.idleRpm);
   });
 
-  it('holds the pull-away speed while the car is slow with the throttle down', () => {
-    const state = run(engineAtIdle(E), driving(1), 1);
+  it('revs to the pull-away speed within half a second of the throttle going down at a standstill', () => {
+    const state = run(engineAtIdle(E), driving(0), 0.5);
     expect(state.gear).toBe(1);
     expect(state.rpm).toBe(E.pullAwayRpm);
   });
 
-  it('follows the road speed in gear', () => {
+  it('over-revs ahead of the road speed while pulling away, most from a standstill, less as speed builds', () => {
+    const ahead = [0, 3, 6, 9, 12].map((speed) => {
+      const state = run(engineAtIdle(E), driving(speed), 1);
+      expect(state.gear).toBe(1);
+      return state.rpm - roadRpm(speed, 1, E);
+    });
+    for (let i = 1; i < ahead.length; i++) {
+      expect(ahead[i]).toBeGreaterThan(0);
+      expect(ahead[i]).toBeLessThan(ahead[i - 1]);
+    }
+  });
+
+  it('climbs all the way while pulling away, with no flat stretch', () => {
+    const rpms = [0, 2, 4, 6, 8, 10, 12].map(
+      (speed) => run(engineAtIdle(E), driving(speed), 1).rpm,
+    );
+    for (let i = 1; i < rpms.length; i++) expect(rpms[i]).toBeGreaterThan(rpms[i - 1] + 100);
+  });
+
+  it('is back on the road-speed note by the pull-away end speed', () => {
+    const config = { ...E, pullAwayEndMps: 8 };
+    const state = run(engineAtIdle(config), driving(9), 1, config);
+    expect(state.rpm).toBeCloseTo(roadRpm(9, 1, config));
+  });
+
+  it('does not over-rev with the throttle released', () => {
+    const state = run(engineAtIdle(E), driving(4, false), 1);
+    expect(state.rpm).toBeCloseTo(roadRpm(4, 1, E));
+  });
+
+  it('follows the road speed in gear off the throttle', () => {
     const speed = E.gearTopSpeedsMps[0] * 0.8;
-    const state = run(engineAtIdle(E), driving(speed), 1);
+    const state = run(engineAtIdle(E), driving(speed, false), 1);
     expect(state.gear).toBe(1);
     expect(state.rpm).toBeCloseTo(roadRpm(speed, 1, E));
     expect(roadRpm(E.gearTopSpeedsMps[0], 1, E)).toBe(E.redlineRpm);
@@ -184,6 +219,51 @@ describe('soundMix', () => {
     const wheels = [wheel('gravel'), wheel('tarmac'), wheel('gravel'), wheel('tarmac')];
     const mix = soundMix(idle, false, G.fullSpeedMps, wheels, AUDIO_CONFIG);
     expect(mix.gravel.volume).toBeCloseTo(G.rollVolume / 2);
+  });
+
+  describe('pulling away', () => {
+    const P = AUDIO_CONFIG.pullAwaySpin;
+    const moving = (P.startMps + P.endMps) / 4;
+
+    it('chirps on tarmac as the car moves off with the throttle down, though the tyres grip', () => {
+      const mix = soundMix(idle, true, moving, four('tarmac'), AUDIO_CONFIG);
+      expect(mix.squeal.volume).toBeGreaterThan(0);
+    });
+
+    it('scrabbles on gravel and swishes on grass as the car moves off', () => {
+      const gravel = soundMix(idle, true, moving, four('gravel'), AUDIO_CONFIG).gravel;
+      const rolling = soundMix(idle, false, moving, four('gravel'), AUDIO_CONFIG).gravel;
+      expect(gravel.volume).toBeGreaterThan(rolling.volume);
+      const grass = soundMix(idle, true, moving, four('grass'), AUDIO_CONFIG).grass;
+      const rollingGrass = soundMix(idle, false, moving, four('grass'), AUDIO_CONFIG).grass;
+      expect(grass.volume).toBeGreaterThan(rollingGrass.volume);
+    });
+
+    it('fades as the car gathers speed, and is gone by the end speed', () => {
+      const early = soundMix(idle, true, P.startMps, four('tarmac'), AUDIO_CONFIG).squeal;
+      const later = soundMix(idle, true, P.endMps * 0.6, four('tarmac'), AUDIO_CONFIG).squeal;
+      const gone = soundMix(idle, true, P.endMps, four('tarmac'), AUDIO_CONFIG).squeal;
+      expect(later.volume).toBeLessThan(early.volume);
+      expect(gone.volume).toBe(0);
+    });
+
+    it('is silent at a dead standstill, as when pushing against the fence', () => {
+      const mix = soundMix(idle, true, P.startMps / 2, four('tarmac'), AUDIO_CONFIG);
+      expect(mix.squeal.volume).toBe(0);
+    });
+
+    it('is silent off the throttle', () => {
+      const mix = soundMix(idle, false, moving, four('tarmac'), AUDIO_CONFIG);
+      expect(mix.squeal.volume).toBe(0);
+    });
+
+    it('adds nothing to a real slide that is already harder', () => {
+      const S = AUDIO_CONFIG.squeal;
+      const slip = P.slipMps + (S.fullSlipMps - P.slipMps) / 2;
+      const on = soundMix(idle, true, moving, four('tarmac', slip), AUDIO_CONFIG).squeal;
+      const off = soundMix(idle, false, moving, four('tarmac', slip), AUDIO_CONFIG).squeal;
+      expect(on.volume).toBeCloseTo(off.volume);
+    });
   });
 
   it('swishes on grass, brighter with speed', () => {

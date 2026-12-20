@@ -30,8 +30,10 @@ export const AUDIO_CONFIG = {
     redlineRpm: 7200,
     /** Engine speed the throttle revs to with no gear in (the countdown), revolutions per minute. */
     freeRevRpm: 5200,
-    /** Lowest engine speed while pulling away with the throttle down (the clutch slipping), revolutions per minute. */
-    pullAwayRpm: 3200,
+    /** Pulling away with the throttle down, the engine runs ahead of the road speed as if the clutch were slipping: this far ahead at a standstill, revolutions per minute. */
+    pullAwayRpm: 5400,
+    /** Road speed by which the engine has settled back to the road-speed note after pulling away, metres per second (the top of first gear is `gearTopSpeedsMps[0]`). */
+    pullAwayEndMps: 14,
     /** Road speed at the red line in each of the imagined gears, first to top, metres per second. Reverse uses first. These gears exist only in the sound. */
     gearTopSpeedsMps: [14, 23, 32, 42, 56],
     /** Change up a gear above this engine speed, revolutions per minute. */
@@ -137,6 +139,16 @@ export const AUDIO_CONFIG = {
     filterHz: 500,
     /** How much brighter the swish gets per metre per second of road speed, hertz per (metre per second). */
     filterHzPerMps: 25,
+  },
+
+  /** As the car moves off with the throttle down, the tyres sound as if they spin briefly (a chirp on tarmac, a scrabble on gravel, a swish on grass), though the car's own tyres grip. Sound only. */
+  pullAwaySpin: {
+    /** How hard the tyres sound as if they slide as the car starts to move, metres per second (heard through each surface's own slide sound). */
+    slipMps: 3,
+    /** Road speed at which it starts: below this the car counts as standing still, so pushing against the fence stays quiet, metres per second. */
+    startMps: 0.5,
+    /** Road speed by which it has faded away, metres per second. */
+    endMps: 8,
   },
 
   /** Length of each baked loop of noise, seconds. */
