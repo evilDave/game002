@@ -6,6 +6,8 @@ import {
   loadDevSettings,
   saveDevSettings,
 } from './devSettings';
+import { FRAME_RATE_READOUT_CONFIG } from '../config/frameRateReadout';
+import { RENDERING_CONFIG } from '../config/rendering';
 import { TRACKS } from '../level/tracks';
 import type { SlideTest } from '../rules/slideTest';
 import { STANDARD_VALUES, TUNABLES, type Tunable } from './tunables';
@@ -38,6 +40,12 @@ export interface DevActions {
   throwCar(where: SlideTest['where']): boolean;
   /** Shows or hides the handling readout. */
   showReadout(visible: boolean): void;
+  /** Shows or hides the frame-rate readout. */
+  showFrameRate(visible: boolean): void;
+  /** Draws at this share of the device's pixels, 0 to 1. */
+  setResolution(share: number): void;
+  /** Shows or hides every tyre-mark layer. */
+  showMarks(visible: boolean): void;
 }
 
 const SLIDE_BUTTONS: [SlideTest['where'], string][] = [
@@ -74,6 +82,7 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
     applySavedDevSettings();
     listTunables();
     actions.showReadout(settings.readout);
+    actions.showFrameRate(settings.frameRate);
   };
   /** Typed `dev` or tapped the title: hides the button, or shows it once the gate opens. */
   const toggle = async () => {
@@ -143,6 +152,12 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
     ).join('')}</select></label>
     <p class="dev-note">Choosing a track reloads the game on it.</p>
     <label class="dev-check"><input type="checkbox" data-id="readout"> Show the handling and page zoom readout</label>
+    <label class="dev-check"><input type="checkbox" data-id="frame-rate"> Show the frame rate</label>
+    <label class="dev-track">Drawing resolution <select data-id="resolution">${FRAME_RATE_READOUT_CONFIG.resolutionChoices
+      .map((choice) => `<option value="${choice.share}">${choice.label}</option>`)
+      .join('')}</select></label>
+    <label class="dev-check"><input type="checkbox" data-id="hide-marks"> Hide the tyre marks</label>
+    <p class="dev-note">The resolution and hidden marks last until the game reloads.</p>
     <div data-id="tunables"></div>`;
   panel.addEventListener('keydown', (event) => event.stopPropagation());
   panel.querySelector('[data-id="close"]')!.addEventListener('click', () => setOpen(false));
@@ -190,6 +205,21 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
     actions.showReadout(settings.readout);
     saveDevSettings(settings);
   });
+
+  const frameRate = panel.querySelector<HTMLInputElement>('[data-id="frame-rate"]')!;
+  frameRate.checked = settings.frameRate;
+  frameRate.addEventListener('change', () => {
+    settings.frameRate = frameRate.checked;
+    actions.showFrameRate(settings.frameRate);
+    saveDevSettings(settings);
+  });
+
+  const resolution = panel.querySelector<HTMLSelectElement>('[data-id="resolution"]')!;
+  resolution.value = String(RENDERING_CONFIG.resolutionShare);
+  resolution.addEventListener('change', () => actions.setResolution(Number(resolution.value)));
+
+  const hideMarks = panel.querySelector<HTMLInputElement>('[data-id="hide-marks"]')!;
+  hideMarks.addEventListener('change', () => actions.showMarks(!hideMarks.checked));
 
   const slideTest = document.createElement('div');
   slideTest.innerHTML = `

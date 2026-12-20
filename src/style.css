@@ -697,3 +697,20 @@ body.touch .mute-button {
 body.touch .dev-button {
   right: 192px;
 }
+
+.dev-frame-rate {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 15;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(16, 18, 16, 0.8);
+  color: #eee;
+  font:
+    12px ui-monospace,
+    monospace;
+  pointer-events: none;
+}
