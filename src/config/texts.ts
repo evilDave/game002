@@ -7,7 +7,7 @@ export const TEXTS = {
   touchLookHelp: 'Drag to look around · pinch to zoom',
   controlsHelp: [
     'X accelerate · Z brake, hold to reverse',
-    'Move the mouse or use ← → to steer · click to centre the steering',
+    '← → steer',
     'Space handbrake · R restart · Esc back to the foyer · M sound on or off',
   ],
   touchHelp: [

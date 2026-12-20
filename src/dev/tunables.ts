@@ -274,16 +274,6 @@ export const TUNABLES: Tunable[] = [
   t(
     'Controls',
     CONTROLS_CONFIG,
-    'mouseSteerPerPx',
-    'Mouse steering',
-    'lock per px',
-    0.0005,
-    0.01,
-    0.0001,
-  ),
-  t(
-    'Controls',
-    CONTROLS_CONFIG,
     'keySteerRatePerS',
     'Arrow-key steer speed',
     'lock per s',

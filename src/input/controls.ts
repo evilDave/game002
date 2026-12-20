@@ -7,10 +7,9 @@ import { TouchControls } from './touchControls';
 type Action = keyof typeof CONTROLS_CONFIG.keys;
 
 /**
- * Keyboard, mouse and touch. The mouse steers like a wheel that stays where it is put: moving it left
- * turns the steering left, and leaving it still holds the steering where it is; a click centres
- * it. The arrow keys add steering that returns to straight when released. Every run starts with
- * the steering straight (`startRun`).
+ * Keyboard and touch. The arrow keys, or a thumb on a touch screen, steer like a wheel that
+ * returns to straight when let go. Every run starts with the steering straight (`startRun`). The
+ * mouse does not steer, and clicks do nothing in a race.
  */
 export class Controls {
   private readonly held = new Set<string>();
@@ -22,13 +21,6 @@ export class Controls {
   onFoyer: () => void = () => {};
   /** Called when Enter or Space is pressed: start a race from the foyer, or leave a finished one. */
   onDone: () => void = () => {};
-  /**
-   * Called when the browser lets go of the mouse while it steers. Browsers take Escape for
-   * themselves while they hold the pointer, so this is how Escape reaches the game in a race.
-   */
-  onPointerFreed: () => void = () => {};
-  /** True while the game itself is letting go of the pointer, so that is not taken for Escape. */
-  private freeing = false;
   /** Called when the mute key is pressed. */
   onMute: () => void = () => {};
 
@@ -50,47 +42,23 @@ export class Controls {
     });
     window.addEventListener('keyup', (event) => this.held.delete(event.code));
     window.addEventListener('blur', () => this.held.clear());
-    window.addEventListener('mousemove', (event) => {
-      if (this.active) this.steering.mouseMoved(event.movementX);
-    });
-    let locked = false;
-    document.addEventListener('pointerlockchange', () => {
-      const wasLocked = locked;
-      locked = document.pointerLockElement === canvas;
-      if (locked) this.steering.mouseCaptured();
-      else if (wasLocked && !this.freeing && document.hasFocus()) this.onPointerFreed();
-      this.freeing = false;
-    });
-    canvas.addEventListener('mousedown', () => {
-      if (!this.active) return;
-      this.centre();
-      this.lockPointer();
-    });
   }
 
-  /** False while a menu is open, so the mouse is free. */
+  /** False in the foyer and while a menu is open, so the controls do not drive. */
   active = false;
 
-  /** Captures the mouse, so moving it steers without the pointer leaving the window. */
-  lockPointer(): void {
-    if (document.pointerLockElement === this.canvas) return;
-    // Not every browser allows this (phones do not); steering still works without it.
-    this.canvas.requestPointerLock?.()?.catch?.(() => {});
+  /** Hides the mouse arrow over the stage while racing, where it would sit in the way. */
+  hideCursor(): void {
+    this.canvas.style.cursor = 'none';
   }
 
-  /** Lets go of the mouse, for a menu, the finish or the foyer. */
-  freePointer(): void {
-    if (document.pointerLockElement !== this.canvas) return;
-    this.freeing = true;
-    document.exitPointerLock?.();
-  }
-
-  centre(): void {
-    this.steering.centreMouse();
+  /** Shows the mouse arrow again, for a menu, the finish or the foyer. */
+  showCursor(): void {
+    this.canvas.style.cursor = '';
   }
 
   /**
-   * Straightens the steering for a new run, whatever the mouse, keys or a thumb did before, and
+   * Straightens the steering for a new run, whatever the keys or a thumb did before, and
    * sets a page the browser zoomed back to its own size.
    */
   startRun(): void {
