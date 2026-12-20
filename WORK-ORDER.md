@@ -25,9 +25,8 @@ The markers on each line:
 
 ## Ready for an agent
 
-1. #44 Let the engine over-rev a little when pulling away · agent · sound only, tuned by ear. Touches `src/audio/` and its config, nothing else in flight.
-2. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server; places gates the #26 way, and its stages go through #31's stage chooser.
-3. #51 Add a third hand-made stage, on snow · decide first · owner chose snow over the whole landscape, short and technical, effects included. Questions on grip, colours, the track crew and spray/sound. Touches surfaces, the track legend and edge rule (as #2 does), ground and marks rendering, particles and tyre sound.
+1. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server; places gates the #26 way, and its stages go through #31's stage chooser.
+2. #51 Add a third hand-made stage, on snow · decide first · owner chose snow over the whole landscape, short and technical, effects included. Questions on grip, colours, the track crew and spray/sound. Touches surfaces, the track legend and edge rule (as #2 does), ground and marks rendering, particles and tyre sound.
 
 ## Decisions waiting on a person
 
