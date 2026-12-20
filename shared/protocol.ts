@@ -52,6 +52,8 @@ export const PATHS = {
   here: (track: string) => `tracks/${track}/here`,
   /** A run's log, sent once when it ends. */
   log: (track: string) => `tracks/${track}/log`,
+  /** Runs the track crew now, on every track (local development only). */
+  crew: 'crew',
   /** Signing in to admin (POST), asking whether signed in (GET), signing out (DELETE). */
   adminSession: 'admin/session',
   /** Everything the admin page shows. */

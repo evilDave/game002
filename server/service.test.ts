@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { gunzip } from '../shared/gzip';
 import { MarkTiles } from '../shared/markRaster';
+import { SurfaceMap } from '../shared/surfaceMap';
+import { TRACK_CREW_CONFIG } from '../src/config/crew';
 import { packSegments, unpackSegments } from '../shared/segmentCodec';
 import { unpackTileBundle } from '../shared/tileBundle';
 import { SURFACE_CONFIG } from '../src/config/surfaces';
@@ -17,6 +19,14 @@ const track: TrackInfo = {
   minTimeSeconds: 10,
   gates: 9,
   tiles: { widthM: 100, heightM: 50, pixelsPerMetre: 10, tileSizePx: 64, tyreWidthM: 0.24 },
+};
+
+/** The same track with the track crew: tarmac north of y = 40 m, grass south of it. */
+const CREWED = 'test2';
+const crewedTrack: TrackInfo = {
+  ...track,
+  key: CREWED,
+  surfaces: new SurfaceMap(track.tiles, (_x, y) => ({ tarmac: y > 40 ? 1 : 0, gravel: 0 })),
 };
 
 /** A short line along y, at x, so lines can be told apart. */
@@ -39,11 +49,18 @@ let service: RecordsService;
 beforeEach(() => {
   clock = 1_000_000;
   storage = new MemoryStorage();
-  service = new RecordsService(storage, new Map([[TRACK, track]]), {
-    now: () => clock++,
-    random: () => 0.5,
-    allowClear: false,
-  });
+  service = new RecordsService(
+    storage,
+    new Map([
+      [TRACK, track],
+      [CREWED, crewedTrack],
+    ]),
+    {
+      now: () => clock++,
+      random: () => 0.5,
+      allowClear: false,
+    },
+  );
 });
 
 /** Runs a function expected to refuse, and gives the HTTP status it refused with. */
@@ -229,8 +246,8 @@ function trail(x: number, y: number, count = 10): MarkSegment[] {
 }
 
 /** The tiles the server has changed since a version, unzipped, by index. */
-async function tilesSince(since: number) {
-  const bundle = unpackTileBundle(await service.tilesSince(TRACK, since));
+async function tilesSince(since: number, key = TRACK) {
+  const bundle = unpackTileBundle(await service.tilesSince(key, since));
   const tiles = new Map<number, Uint8Array>();
   for (const tile of bundle.tiles) tiles.set(tile.index, await gunzip(new Uint8Array(tile.data)));
   return { version: bundle.version, tiles };
@@ -398,5 +415,90 @@ describe('a picture cleared by the admin', () => {
     expect(after.version).toBe(4);
     expect(after.tiles).toEqual((await tilesSince(0)).tiles);
     expect(after.tiles.size).toBeGreaterThan(0);
+  });
+});
+
+describe('the track crew', () => {
+  /** A dark trail on the tarmac (north of 40 m) and one on the grass. */
+  const tarmacTrail = () =>
+    trail(2, 45).map((s) => ({ ...s, alpha: 0.9, surface: 'tarmac' as const }));
+  const grassTrail = () => trail(2, 30).map((s) => ({ ...s, alpha: 0.9 }));
+  // Under the tarmac trail at x = 4 m, y = 45 m: tile 0, column 40, row 50; under the grass one
+  // at y = 30 m: row 200, tile 3 × 16 = 48, row 8 of it.
+  const tarmacAlpha = (pixels: Uint8Array) => pixels[(50 * 64 + 40) * 4 + 3];
+  const grassAlpha = (pixels: Uint8Array) => pixels[(8 * 64 + 40) * 4 + 3];
+  const most = Math.round(TRACK_CREW_CONFIG.tarmacMostAlpha * 255);
+
+  it('draws marks with the most, exactly as the game does', async () => {
+    const packed = packSegments([...tarmacTrail(), ...tarmacTrail()]);
+    await service.addMarks(CREWED, packed);
+    const { tiles } = await tilesSince(0, CREWED);
+    const game = new MarkTiles(track.tiles, {
+      surfaces: crewedTrack.surfaces!,
+      settings: TRACK_CREW_CONFIG,
+    });
+    for (const s of unpackSegments(packed)) {
+      game.draw(s, SURFACE_CONFIG[s.surface].markColour, s.alpha);
+    }
+    expect(tiles.get(0)).toEqual(new Uint8Array(game.pixels(0)!.buffer));
+    expect(tarmacAlpha(tiles.get(0)!)).toBe(most);
+  });
+
+  it('fades the tarmac on a visit, leaves the grass, and makes one new version', async () => {
+    await service.addMarks(CREWED, packSegments([...tarmacTrail(), ...grassTrail()]));
+    const before = await tilesSince(0, CREWED);
+    await service.maintain({ force: false });
+    const after = await tilesSince(before.version, CREWED);
+    expect(after.version).toBe(before.version + 1);
+    // Only the tile with tarmac in it changed.
+    expect([...after.tiles.keys()]).toEqual([0]);
+    expect(tarmacAlpha(after.tiles.get(0)!)).toBe(
+      Math.floor(most * TRACK_CREW_CONFIG.tarmacKeepShare),
+    );
+    expect(grassAlpha((await tilesSince(0, CREWED)).tiles.get(48)!)).toBe(
+      grassAlpha(before.tiles.get(48)!),
+    );
+  });
+
+  it('leaves a track with no surfaces, all grass, as it is', async () => {
+    await service.addMarks(TRACK, packSegments(trail(2, 45)));
+    await service.maintain({ force: false });
+    expect((await tilesSince(0)).version).toBe(1);
+  });
+
+  it('does not visit a track again before the next visit time unless forced', async () => {
+    await service.addMarks(CREWED, packSegments(tarmacTrail()));
+    await service.maintain({ force: false });
+    const once = await tilesSince(0, CREWED);
+    clock += 30 * 60 * 1000;
+    await service.maintain({ force: false });
+    expect((await tilesSince(0, CREWED)).version).toBe(once.version);
+    await service.maintain({ force: true });
+    expect((await tilesSince(0, CREWED)).version).toBe(once.version + 1);
+    clock += 25 * 60 * 60 * 1000;
+    await service.maintain({ force: false });
+    expect((await tilesSince(0, CREWED)).version).toBe(once.version + 2);
+  });
+
+  it('waits for marks being added before it visits', async () => {
+    const marks = service.addMarks(CREWED, packSegments(tarmacTrail()));
+    const visit = service.maintain({ force: false });
+    await Promise.all([marks, visit]);
+    const { tiles, version } = await tilesSince(0, CREWED);
+    expect(version).toBe(2);
+    expect(tarmacAlpha(tiles.get(0)!)).toBe(Math.floor(most * TRACK_CREW_CONFIG.tarmacKeepShare));
+  });
+
+  it('first comes at once, then at the next visit time', async () => {
+    const now = clock;
+    expect(service.nextVisitAt()).toBe(now);
+    await service.maintain({ force: false });
+    const next = service.nextVisitAt();
+    expect(next).toBeGreaterThan(clock);
+    expect(next - clock).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
+  });
+
+  it('is refused from the dev menu unless clearing is allowed', async () => {
+    expect(await refusal(() => service.runCrewNow())).toBe(403);
   });
 });

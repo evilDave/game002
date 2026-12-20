@@ -111,6 +111,10 @@ export class SqlRecordsStorage implements RecordsStorage {
       line BLOB NOT NULL
     )`);
     addMissingColumn(sql, 'kept_bests', 'splits TEXT');
+    sql.exec(`CREATE TABLE IF NOT EXISTS crew (
+      track TEXT PRIMARY KEY,
+      visited_at INTEGER NOT NULL
+    )`);
   }
 
   player(keyHash: string): PlayerRow | undefined {
@@ -385,6 +389,21 @@ export class SqlRecordsStorage implements RecordsStorage {
         version: row.version,
         pixels: new Uint8Array(row.pixels),
       }));
+  }
+
+  crewVisit(track: string): number | undefined {
+    return this.sql
+      .exec<{ visited_at: number }>('SELECT visited_at FROM crew WHERE track = ?', track)
+      .toArray()[0]?.visited_at;
+  }
+
+  saveCrewVisit(track: string, at: number): void {
+    this.sql.exec(
+      `INSERT INTO crew (track, visited_at) VALUES (?, ?)
+       ON CONFLICT (track) DO UPDATE SET visited_at = excluded.visited_at`,
+      track,
+      at,
+    );
   }
 
   clearTrack(track: string): void {

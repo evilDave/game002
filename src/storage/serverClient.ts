@@ -132,6 +132,11 @@ export class ServerClient {
     await this.call('POST', PATHS.clear(track));
   }
 
+  /** Runs the track crew now on every track; refused but by a local development server. */
+  async runCrew(): Promise<void> {
+    await this.call('POST', PATHS.crew);
+  }
+
   /** Makes a request; throws on a refusal unless `allowRefusal`. */
   private async call(
     method: string,

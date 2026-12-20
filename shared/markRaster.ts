@@ -6,6 +6,8 @@
  * Map coordinates are metres with y pointing north; pixel rows run from the north edge down.
  */
 
+import type { ShareBytes, SurfaceMap } from './surfaceMap';
+
 export interface MarkTilesOptions {
   widthM: number;
   heightM: number;
@@ -35,6 +37,28 @@ export interface ChangedArea {
 
 export type Colour = readonly [number, number, number];
 
+/**
+ * How the track crew looks after the marks on tarmac and gravel. Grass has no most and is never
+ * faded.
+ */
+export interface CrewSettings {
+  /** Most opacity the marks on a tarmac pixel can reach, 0 to 1. */
+  tarmacMostAlpha: number;
+  /** Most opacity the marks on a gravel pixel can reach, 0 to 1. */
+  gravelMostAlpha: number;
+  /** Share of a tarmac pixel's mark opacity that each visit keeps, 0 to 1. */
+  tarmacKeepShare: number;
+  /** Share of a gravel pixel's mark opacity that each visit keeps, 0 to 1. */
+  gravelKeepShare: number;
+}
+
+/** The track crew for a picture: where each surface is, and how it is looked after. */
+export interface Crew {
+  surfaces: SurfaceMap;
+  /** Read at each mark and visit, so changes (from the dev menu) apply at once. */
+  settings: CrewSettings;
+}
+
 /** A tile's pixels: red, green, blue and alpha bytes, row by row from the tile's top-left. */
 export type Pixels = Uint8ClampedArray<ArrayBuffer>;
 
@@ -45,7 +69,15 @@ export class MarkTiles {
   private readonly mapWidthPx: number;
   private readonly mapHeightPx: number;
 
-  constructor(readonly options: MarkTilesOptions) {
+  /**
+   * With a crew, each pixel's marks are kept within its surface's most, and `maintain` fades them
+   * (the shared picture of every run). Without one, marks build up freely (the best and record
+   * lines).
+   */
+  constructor(
+    readonly options: MarkTilesOptions,
+    private readonly crew?: Crew,
+  ) {
     const { widthM, heightM, pixelsPerMetre, tileSizePx } = options;
     this.mapWidthPx = Math.ceil(widthM * pixelsPerMetre);
     this.mapHeightPx = Math.ceil(heightM * pixelsPerMetre);
@@ -76,10 +108,6 @@ export class MarkTiles {
     this.tiles.clear();
   }
 
-  /**
-   * Draws one piece of mark: a band a tyre wide with square ends, its edges softened by how much
-   * of each pixel it covers, laid over what is already there. Returns the areas it changed.
-   */
   /** The tiles a mark may touch, by index, so they can be loaded before drawing. */
   tilesNear(line: MarkLine): number[] {
     const span = this.span(line);
@@ -102,6 +130,11 @@ export class MarkTiles {
     return indices;
   }
 
+  /**
+   * Draws one piece of mark: a band a tyre wide with square ends, its edges softened by how much
+   * of each pixel it covers, laid over what is already there, as far as the crew allows. Returns
+   * the areas it changed.
+   */
   draw(line: MarkLine, colour: Colour, alpha: number): ChangedArea[] {
     const span = this.span(line);
     if (!span || alpha <= 0) return [];
@@ -128,6 +161,7 @@ export class MarkTiles {
         let minY = y1;
         let maxY = y0;
         let tile = this.tiles.get(index);
+        const shares = this.crew?.surfaces.tile(index);
         for (let py = y0; py < y1; py++) {
           for (let px = x0; px < x1; px++) {
             const dx = px + 0.5 - ax;
@@ -141,7 +175,9 @@ export class MarkTiles {
               tile = new Uint8ClampedArray(size * size * 4);
               this.tiles.set(index, tile);
             }
-            blend(tile, ((py - oy) * size + (px - ox)) * 4, colour, alpha * coverage);
+            const offset = (py - oy) * size + (px - ox);
+            const most = shares ? this.mostAt(shares, offset * 2) : 1;
+            blend(tile, offset * 4, colour, alpha * coverage, most);
             touched = true;
             if (px < minX) minX = px;
             if (px > maxX) maxX = px;
@@ -162,6 +198,50 @@ export class MarkTiles {
     }
     return changed;
   }
+  /**
+   * The crew's visit, as many times over as `visits`: the marks on tarmac and gravel fade by the
+   * share each visit keeps, rounded down so the faintest go in the end, and any pixel darker than
+   * its surface's most is brought down to it. Grass is left alone, and so are the colours. Returns
+   * the tiles it changed.
+   */
+  maintain(visits: number): number[] {
+    if (!this.crew || visits <= 0) return [];
+    const { tarmacKeepShare, gravelKeepShare } = this.crew.settings;
+    const tarmacKeep = tarmacKeepShare ** visits;
+    const gravelKeep = gravelKeepShare ** visits;
+    const changed: number[] = [];
+    for (const [index, tile] of this.tiles) {
+      const shares = this.crew.surfaces.tile(index);
+      if (!shares) continue;
+      let touched = false;
+      for (let offset = 0; offset < shares.length; offset += 2) {
+        const tarmac = shares[offset];
+        const gravel = shares[offset + 1];
+        const a = offset * 2 + 3;
+        if ((tarmac === 0 && gravel === 0) || tile[a] === 0) continue;
+        const keep = 1 - (tarmac / 255) * (1 - tarmacKeep) - (gravel / 255) * (1 - gravelKeep);
+        const most = Math.round(this.mostAt(shares, offset) * 255);
+        const faded = Math.min(Math.floor(tile[a] * keep), most);
+        if (faded !== tile[a]) {
+          tile[a] = faded;
+          touched = true;
+        }
+      }
+      if (touched) changed.push(index);
+    }
+    return changed;
+  }
+
+  /** The most a pixel's marks can reach, 0 to 1, mixed from its surfaces. */
+  private mostAt(shares: ShareBytes, offset: number): number {
+    const { tarmacMostAlpha, gravelMostAlpha } = this.crew!.settings;
+    return (
+      1 -
+      (shares[offset] / 255) * (1 - tarmacMostAlpha) -
+      (shares[offset + 1] / 255) * (1 - gravelMostAlpha)
+    );
+  }
+
   /** Where a mark lies in pixels, and the pixels it may touch, clipped to the map. */
   private span(line: MarkLine) {
     const { pixelsPerMetre: ppm, heightM, tyreWidthM } = this.options;
@@ -189,9 +269,17 @@ function clamp01(value: number): number {
   return value <= 0 ? 0 : value >= 1 ? 1 : value;
 }
 
-/** Lays a colour of the given opacity over the pixel at `offset` ("source-over", unpremultiplied). */
-function blend(data: Pixels, offset: number, colour: Colour, alpha: number): void {
+/**
+ * Lays a colour of the given opacity over the pixel at `offset` ("source-over", unpremultiplied),
+ * as far as `most`: a mark that would pass it goes in only as far as reaches it, and a pixel at or
+ * past it is left alone.
+ */
+function blend(data: Pixels, offset: number, colour: Colour, alpha: number, most: number): void {
   const below = data[offset + 3] / 255;
+  if (most < 1) {
+    if (below >= most) return;
+    if (alpha + below * (1 - alpha) > most) alpha = (most - below) / (1 - below);
+  }
   const keep = below * (1 - alpha);
   const out = alpha + keep;
   data[offset] = Math.round((colour[0] * alpha + data[offset] * keep) / out);

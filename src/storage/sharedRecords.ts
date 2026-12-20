@@ -99,6 +99,12 @@ export class SharedRecords {
     this.recordLine = null;
   }
 
+  /** Runs the track crew now (the local development server only), then fetches what changed. */
+  async runCrew(): Promise<SharedView> {
+    await this.client.runCrew();
+    return this.fetchView();
+  }
+
   private async fetchView(): Promise<SharedView> {
     const update = await this.client.tilesSince(this.track, this.version);
     this.version = update.version;

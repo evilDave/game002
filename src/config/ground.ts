@@ -24,6 +24,25 @@ export const GROUND_CONFIG = {
   edgeWanderM: 0.35,
   /** Width of the start and finish lines, metres. */
   lineWidthM: 1.2,
+  /**
+   * Red and white kerbs along both edges of the road at its corners, drawn above the tyre marks
+   * so they always show (the track crew repaints them). Muted, not full contrast; they fade out
+   * where the road turns to gravel.
+   */
+  kerb: {
+    redColour: [176, 72, 64] as [number, number, number],
+    whiteColour: [214, 210, 200] as [number, number, number],
+    /** 0 to 1. */
+    opacity: 0.6,
+    /** Width of each kerb, in from the road's painted edge, metres. */
+    widthM: 0.6,
+    /** Length of each red or white stripe, metres (drawn to the nearest metre). */
+    stripeLengthM: 1,
+    /** A bend gets kerbs where its radius is this or tighter, metres. */
+    maxRadiusM: 40,
+    /** How far the kerbs run on past each end of the tight part, metres. */
+    extendM: 3,
+  },
   /** Colour around the map's edge, beyond the ground. */
   outsideColour: [34, 52, 28] as [number, number, number],
 };

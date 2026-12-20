@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MarkTiles, type MarkTilesOptions } from './markRaster';
+import { MarkTiles, type CrewSettings, type MarkTilesOptions } from './markRaster';
+import { SurfaceMap } from './surfaceMap';
 
 // A 20 × 10 m map at 10 pixels a metre: 200 × 100 pixels, in 64-pixel tiles (4 columns, 2 rows).
 const options: MarkTilesOptions = {
@@ -151,5 +152,131 @@ describe('MarkTiles', () => {
     expect(tiles.tilesNear({ x1: 5, y1: 5, x2: 8, y2: 5 })).toEqual([0, 1]);
     expect(tiles.tilesNear({ x1: 2, y1: 9, x2: 2, y2: 1 })).toEqual([0, 4]);
     expect(tiles.tilesNear({ x1: -5, y1: 5, x2: -1, y2: 5 })).toEqual([]);
+  });
+});
+
+describe('MarkTiles with the track crew', () => {
+  /** Tarmac north of y = 5 m, grass south of it; between x = 10 and 12 m, half tarmac. */
+  const surfaces = new SurfaceMap(options, (x, y) => ({
+    tarmac: y < 5 ? 0 : x >= 10 && x < 12 ? 0.5 : 1,
+    gravel: 0,
+  }));
+  /** Gravel everywhere. */
+  const gravel = new SurfaceMap(options, () => ({ tarmac: 0, gravel: 1 }));
+  const settings: CrewSettings = {
+    tarmacMostAlpha: 0.2,
+    gravelMostAlpha: 0.4,
+    tarmacKeepShare: 0.5,
+    gravelKeepShare: 0.25,
+  };
+  const crewed = (map = surfaces) => new MarkTiles(options, { surfaces: map, settings });
+
+  it('never makes a tarmac pixel darker than its most', () => {
+    const tiles = crewed();
+    for (let i = 0; i < 10; i++) across(tiles, 2, 4, 7, 0.5);
+    expect(pixel(tiles, 30, 30)[3]).toBe(Math.round(0.2 * 255));
+  });
+
+  it('gives gravel its own most', () => {
+    const tiles = crewed(gravel);
+    for (let i = 0; i < 10; i++) across(tiles, 2, 4, 7, 0.5);
+    expect(pixel(tiles, 30, 30)[3]).toBe(Math.round(0.4 * 255));
+  });
+
+  it('lets grass marks build up as before', () => {
+    const tiles = crewed();
+    for (let i = 0; i < 10; i++) across(tiles, 2, 4, 3, 0.5);
+    expect(pixel(tiles, 30, 70)[3]).toBe(255);
+  });
+
+  it('mixes the most where surfaces meet', () => {
+    const tiles = crewed();
+    for (let i = 0; i < 10; i++) across(tiles, 10, 12, 7, 0.5);
+    // Half tarmac, half grass: 1 − 0.5 × (1 − 0.2) = 0.6.
+    expect(pixel(tiles, 110, 30)[3]).toBe(Math.round(0.6 * 255));
+  });
+
+  it('changes nothing on a pixel already at its most', () => {
+    const tiles = crewed();
+    across(tiles, 2, 4, 7, 1);
+    const before = pixel(tiles, 30, 30);
+    tiles.draw({ x1: 2, y1: 7, x2: 4, y2: 7 }, [200, 200, 200], 1);
+    expect(pixel(tiles, 30, 30)).toEqual(before);
+  });
+
+  it('leaves a pixel darker than its most, from before the crew, as it is', () => {
+    const tiles = crewed();
+    tiles.setPixels(0, new Uint8ClampedArray(64 * 64 * 4).fill(200));
+    across(tiles, 2, 4, 7, 0.5);
+    expect(pixel(tiles, 30, 30)).toEqual([200, 200, 200, 200]);
+  });
+
+  it('mixes in a mark only as far as the most, colour and all', () => {
+    const tiles = crewed();
+    // A first coat of black at 10%, then a white mark that would take it to 55%.
+    tiles.draw({ x1: 2, y1: 7, x2: 4, y2: 7 }, black, 0.1);
+    tiles.draw({ x1: 2, y1: 7, x2: 4, y2: 7 }, [255, 255, 255], 0.5);
+    const [r, , , a] = pixel(tiles, 30, 30);
+    expect(a).toBe(51);
+    // The white went in at (0.2 − 0.1) / 0.9 of itself, over 0.1 × (1 − that) of black.
+    const white = 0.1 / 0.9;
+    const expected = (255 * white) / (white + 0.1 * (1 - white));
+    expect(Math.abs(r - expected)).toBeLessThanOrEqual(3);
+  });
+
+  describe('a visit', () => {
+    it('fades tarmac marks by the share kept, and grass marks not at all', () => {
+      const tiles = crewed();
+      across(tiles, 2, 4, 7, 0.2);
+      across(tiles, 2, 4, 3, 0.8);
+      expect(tiles.maintain(1)).toEqual([0]);
+      expect(pixel(tiles, 30, 30)[3]).toBe(Math.floor(51 * 0.5));
+      expect(pixel(tiles, 30, 70)[3]).toBe(204);
+    });
+
+    it('fades gravel by its own share', () => {
+      const tiles = crewed(gravel);
+      across(tiles, 2, 4, 7, 0.4);
+      tiles.maintain(1);
+      expect(pixel(tiles, 30, 30)[3]).toBe(Math.floor(102 * 0.25));
+    });
+
+    it('fades by several visits at once', () => {
+      const tiles = crewed();
+      across(tiles, 2, 4, 7, 0.2);
+      tiles.maintain(2);
+      expect(pixel(tiles, 30, 30)[3]).toBe(Math.floor(51 * 0.25));
+    });
+
+    it('brings a pixel darker than its most down to it', () => {
+      const tiles = crewed();
+      tiles.setPixels(0, new Uint8ClampedArray(64 * 64 * 4).fill(250));
+      tiles.maintain(1);
+      // Faded to 125, then brought down to 51.
+      expect(pixel(tiles, 30, 30)).toEqual([250, 250, 250, 51]);
+      // Grass is left alone.
+      expect(pixel(tiles, 30, 60)).toEqual([250, 250, 250, 250]);
+    });
+
+    it('lets faint marks go in the end', () => {
+      const tiles = crewed();
+      across(tiles, 2, 4, 7, 1 / 255);
+      tiles.maintain(1);
+      expect(pixel(tiles, 30, 30)[3]).toBe(0);
+    });
+
+    it('says which tiles changed', () => {
+      const tiles = crewed();
+      across(tiles, 2, 4, 3, 0.5);
+      // Only grass is marked: nothing to do.
+      expect(tiles.maintain(1)).toEqual([]);
+    });
+
+    it('does nothing without the crew', () => {
+      const tiles = new MarkTiles(options);
+      across(tiles, 2, 4, 7, 0.5);
+      expect(tiles.maintain(1)).toEqual([]);
+      expect(pixel(tiles, 30, 30)[3]).toBe(128);
+    });
   });
 });

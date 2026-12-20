@@ -2,6 +2,8 @@ import { AUDIO_CONFIG } from '../config/audio';
 import { CAMERA_CONFIG, FOYER_CAMERA_CONFIG } from '../config/camera';
 import { CAR_CONFIG } from '../config/car';
 import { CONTROLS_CONFIG } from '../config/controls';
+import { TRACK_CREW_CONFIG } from '../config/crew';
+import { GROUND_CONFIG } from '../config/ground';
 import { MARKS_CONFIG } from '../config/marks';
 import { SLIDE_TEST_CONFIG } from '../config/slideTest';
 import { SPLITS_CONFIG } from '../config/splits';
@@ -93,6 +95,30 @@ function splitTunables(): Tunable[] {
     t(S, config, 'fadeSeconds', 'Fades over', 's', 0, 3, 0.1),
     ...colour('Ahead', SPLITS_CONFIG.aheadColour),
     ...colour('Behind', SPLITS_CONFIG.behindColour),
+  ];
+}
+
+/**
+ * The dev menu's section for the track crew and the kerbs at the road's corners. The mosts and shares kept
+ * apply to marks drawn in this browser (the server keeps its config); the kerbs are drawn again
+ * when tuned.
+ */
+export const CREW_SECTION = 'Track crew';
+
+function crewTunables(): Tunable[] {
+  const C = CREW_SECTION;
+  const crew = TRACK_CREW_CONFIG as unknown as Record<string, unknown>;
+  const kerb = GROUND_CONFIG.kerb as unknown as Record<string, unknown>;
+  return [
+    t(C, crew, 'tarmacMostAlpha', 'Tarmac marks at most', '0–1', 0, 1, 0.01),
+    t(C, crew, 'gravelMostAlpha', 'Gravel marks at most', '0–1', 0, 1, 0.01),
+    t(C, crew, 'tarmacKeepShare', 'Tarmac marks kept by a visit', 'share', 0, 1, 0.05),
+    t(C, crew, 'gravelKeepShare', 'Gravel marks kept by a visit', 'share', 0, 1, 0.05),
+    t(C, kerb, 'opacity', 'Kerb opacity', '0–1', 0, 1, 0.05),
+    t(C, kerb, 'widthM', 'Kerb width', 'm', 0.1, 1.5, 0.05),
+    t(C, kerb, 'stripeLengthM', 'Kerb stripe length', 'm', 1, 5, 1),
+    t(C, kerb, 'maxRadiusM', 'Kerbs on bends this tight', 'm radius', 5, 150, 5),
+    t(C, kerb, 'extendM', 'Kerbs run on past the bend', 'm', 0, 15, 1),
   ];
 }
 
@@ -405,6 +431,7 @@ export const TUNABLES: Tunable[] = [
   ...lineTunables('Record line', MARKS_CONFIG.recordLine),
   ...lineTunables('Own best line', MARKS_CONFIG.bestLine),
   ...splitTunables(),
+  ...crewTunables(),
   ...soundTunables(),
 ];
 
