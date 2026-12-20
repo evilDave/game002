@@ -1,9 +1,11 @@
 import type { MarkSegment } from '../rules/marks';
 
-/** The best run on a track: its time and the marks it laid. */
+/** The best run on a track: its time, the marks it laid and its splits. */
 export interface BestRun {
   timeSeconds: number;
   segments: MarkSegment[];
+  /** The time at each gate, the finish last; null for a best kept before splits were. */
+  splits: number[] | null;
 }
 
 /**

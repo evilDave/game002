@@ -30,6 +30,13 @@ describe('parseRoute', () => {
       kind: 'run',
       track: 'abc123',
       timeSeconds: 62.5,
+      splits: null,
+    });
+    expect(route('POST', 'tracks/abc123/runs?time=62.5&splits=20.25,41,62.5')).toEqual({
+      kind: 'run',
+      track: 'abc123',
+      timeSeconds: 62.5,
+      splits: [20.25, 41, 62.5],
     });
     expect(route('POST', 'tracks/abc123/marks')).toEqual({ kind: 'marks', track: 'abc123' });
     expect(route('GET', 'tracks/abc123/tiles?since=7')).toEqual({

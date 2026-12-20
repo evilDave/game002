@@ -42,7 +42,9 @@ export const PATHS = {
   playerName: 'player/name',
   board: (track: string) => `tracks/${track}/board`,
   line: (track: string, whose: LineOwner) => `tracks/${track}/lines/${whose}`,
-  runs: (track: string, timeSeconds: number) => `tracks/${track}/runs?time=${timeSeconds}`,
+  /** A finished run, with its time at each gate (its splits) if it has them. */
+  runs: (track: string, timeSeconds: number, splits: readonly number[] | null = null) =>
+    `tracks/${track}/runs?time=${timeSeconds}` + (splits ? `&splits=${splits.join(',')}` : ''),
   marks: (track: string) => `tracks/${track}/marks`,
   tiles: (track: string, since: number) => `tracks/${track}/tiles?since=${since}`,
   clear: (track: string) => `tracks/${track}/clear`,
@@ -92,6 +94,8 @@ export interface BoardEntry {
   timeSeconds: number;
   /** Whether this is the asking player's own entry. */
   you: boolean;
+  /** The best's time at each gate, the finish last; null for a best kept without them. */
+  splits: number[] | null;
 }
 
 export interface BoardAnswer {

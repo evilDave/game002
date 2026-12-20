@@ -43,6 +43,8 @@ export interface RunStep {
   axles: { front: AxleReading; rear: AxleReading } | null;
   /** Index of a gate passed during this step, if one was. */
   clearedGate: number | null;
+  /** When that gate was passed, seconds since the start signal (for its split time). */
+  clearedAt: number | null;
 }
 
 export function startRun(track: Track, settings: RunSettings): RunState {
@@ -104,15 +106,17 @@ export function stepRun(
   let nextGate = run.nextGate;
   let finishTime = run.finishTime;
   let clearedGate: number | null = null;
+  let clearedAt: number | null = null;
   if (phase === 'running') {
     const gate = track.gates[nextGate];
     const crossing = gate ? wheelCrossing(run.car, car, gate, settings.car) : null;
     if (crossing !== null) {
       clearedGate = nextGate;
+      clearedAt = elapsed + movingTime * crossing;
       nextGate++;
       if (gate.isFinish) {
         phase = 'finished';
-        finishTime = elapsed + movingTime * crossing;
+        finishTime = clearedAt;
       }
     }
     elapsed += movingTime;
@@ -123,6 +127,7 @@ export function stepRun(
     wheels: stepped.wheels,
     axles: moved && { front: moved.front, rear: moved.rear },
     clearedGate,
+    clearedAt,
   };
 }
 

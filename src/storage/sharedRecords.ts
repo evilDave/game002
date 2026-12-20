@@ -17,6 +17,12 @@ export interface SharedView {
   recordLine: MarkSegment[] | null;
 }
 
+/** The record's splits, when someone other than the player holds it and it has them. */
+export function recordSplits(board: BoardAnswer): number[] | null {
+  const record = board.top[0];
+  return record && !record.you ? record.splits : null;
+}
+
 /** One track's records on the server: the player, the board, both lines and the shared picture. */
 export class SharedRecords {
   readonly outbox: MarksOutbox;
@@ -42,8 +48,9 @@ export class SharedRecords {
     this.player = await this.client.player();
     const view = await this.fetchView();
     const mine = this.board.you ? await this.client.line(this.track, 'mine') : null;
+    const you = this.board.you;
     const best =
-      this.board.you && mine ? { timeSeconds: this.board.you.timeSeconds, segments: mine } : null;
+      you && mine ? { timeSeconds: you.timeSeconds, segments: mine, splits: you.splits } : null;
     return { ...view, best };
   }
 
@@ -54,8 +61,8 @@ export class SharedRecords {
   }
 
   /** Sends a finished run; the server keeps it if it is the player's fastest. */
-  async submitRun(timeSeconds: number, line: MarkSegment[]): Promise<void> {
-    await this.client.submitRun(this.track, timeSeconds, line);
+  async submitRun(timeSeconds: number, line: MarkSegment[], splits: number[]): Promise<void> {
+    await this.client.submitRun(this.track, timeSeconds, line, splits);
   }
 
   /** Fetches the board and the record line again (after a finish). */

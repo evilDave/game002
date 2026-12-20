@@ -67,8 +67,14 @@ export class ServerClient {
     return unpackSegments(new Uint8Array(await response.arrayBuffer()));
   }
 
-  async submitRun(track: string, timeSeconds: number, line: MarkSegment[]): Promise<RunAnswer> {
-    return (await this.call('POST', PATHS.runs(track, timeSeconds), packSegments(line))).json();
+  async submitRun(
+    track: string,
+    timeSeconds: number,
+    line: MarkSegment[],
+    splits: readonly number[] | null,
+  ): Promise<RunAnswer> {
+    const path = PATHS.runs(track, timeSeconds, splits);
+    return (await this.call('POST', path, packSegments(line))).json();
   }
 
   /** Logs a run as it ends. With `pageClosing`, the browser finishes the send after the page goes. */

@@ -2,7 +2,9 @@ import type { BoardAnswer, BoardEntry } from '../../shared/protocol';
 import { TEXTS } from '../config/texts';
 import { boardHtml, escapeHtml } from './board';
 import type { ArrowPlacement } from './edgeArrow';
-import { formatTime } from './formatTime';
+import { SPLITS_CONFIG } from '../config/splits';
+import type { SplitComparison } from '../rules/splits';
+import { formatSplit, formatTime } from './formatTime';
 
 /**
  * The HTML laid over the game: in a race the times, gates, countdown and messages; between races
@@ -16,6 +18,7 @@ export class Hud {
   private readonly message: HTMLElement;
   private readonly steeringMarker: HTMLElement;
   private readonly gateArrow: HTMLElement;
+  private readonly splits: HTMLElement;
   private readonly recordRow: HTMLElement;
   private readonly record: HTMLElement;
   private readonly recordHolder: HTMLElement;
@@ -43,6 +46,7 @@ export class Hud {
         <div class="hud-row record" data-id="record-row"><span>${TEXTS.record}</span><b data-id="record">${TEXTS.noBest}</b></div>
         <div class="hud-record-holder" data-id="record-holder"></div>
         <div class="hud-row"><span>${TEXTS.gates}</span><b data-id="gates">0 / 0</b></div>
+        <div class="hud-splits" data-id="splits"></div>
       </div>
       <div class="hud-countdown" data-id="countdown"></div>
       <div class="hud-message" data-id="message"></div>
@@ -69,6 +73,7 @@ export class Hud {
     this.message = find('message');
     this.steeringMarker = find('steer');
     this.gateArrow = find('arrow');
+    this.splits = find('splits');
     this.title = find('title');
     this.recordRow = find('record-row');
     this.record = find('record');
@@ -155,6 +160,31 @@ export class Hud {
 
   showGates(cleared: number, total: number): void {
     this.gates.textContent = `${cleared} / ${total}`;
+  }
+
+  /**
+   * Shows a gate's splits under the timing panel, one line for each run compared with: labelled
+   * in that run's line colour, the time green when ahead and red when behind. None hides them.
+   */
+  showSplits(shown: readonly SplitComparison[]): void {
+    const rgb = (colour: readonly number[]) => `rgb(${colour.join(', ')})`;
+    this.splits.innerHTML = shown
+      .map(({ against, delta }) => {
+        const text = formatSplit(delta);
+        const level = text === formatSplit(0);
+        const colour = level
+          ? ''
+          : rgb(delta < 0 ? SPLITS_CONFIG.aheadColour : SPLITS_CONFIG.behindColour);
+        const label = against === 'best' ? TEXTS.best : TEXTS.record;
+        return `<div class="hud-split ${against}"><span>${label}</span><b style="color: ${colour}">${text}</b></div>`;
+      })
+      .join('');
+    this.fadeSplits(shown.length > 0 ? 1 : 0);
+  }
+
+  /** How strongly the splits show, 0 to 1. */
+  fadeSplits(opacity: number): void {
+    this.splits.style.opacity = String(opacity);
   }
 
   /** Shows 3, 2, 1, the start word, or nothing (an empty string). */

@@ -48,6 +48,23 @@ describe('a run', () => {
     expect(run.finishTime).toBeLessThan(run.elapsed);
   });
 
+  it('times each gate as the car crosses it, the finish at the finish time', () => {
+    let run = startRun(track, settings);
+    const times: number[] = [];
+    for (let i = 0; i < 15 / dt; i++) {
+      const before = run.elapsed;
+      const step = stepRun(run, full, track, settings, dt);
+      run = step.run;
+      if (step.clearedAt !== null) {
+        expect(step.clearedAt).toBeGreaterThan(before);
+        expect(step.clearedAt).toBeLessThanOrEqual(run.elapsed);
+        times.push(step.clearedAt);
+      } else expect(step.clearedGate).toBeNull();
+    }
+    expect(times).toHaveLength(2);
+    expect(times[1]).toBe(run.finishTime);
+  });
+
   it('does not finish while a gate is missed', () => {
     let run = advance(startRun(track, settings), NO_INPUT, 3.1).run;
     // Drive around gate B on the grass to the north, then back down to the finish.

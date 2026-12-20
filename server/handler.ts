@@ -69,7 +69,13 @@ export async function handle(
       }
       case 'run':
         return Response.json(
-          service.run(route.track, keyHash, route.timeSeconds, await readBytes(request)),
+          service.run(
+            route.track,
+            keyHash,
+            route.timeSeconds,
+            await readBytes(request),
+            route.splits,
+          ),
         );
       case 'marks':
         return Response.json(await service.addMarks(route.track, await readBytes(request)));

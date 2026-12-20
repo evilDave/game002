@@ -104,11 +104,22 @@ describe('handle', () => {
     const board = (await (
       await request('GET', `tracks/${TRACK}/board`, BOB)
     ).json()) as BoardAnswer;
-    expect(board.top).toEqual([{ place: 1, name: 'Driver 5500', timeSeconds: 60, you: false }]);
+    expect(board.top).toEqual([
+      { place: 1, name: 'Driver 5500', timeSeconds: 60, you: false, splits: null },
+    ]);
     const record = await request('GET', `tracks/${TRACK}/lines/record`, BOB);
     expect(record.headers.get('Content-Type')).toBe('application/octet-stream');
     expect(new Uint8Array(await record.arrayBuffer())).toEqual(line);
     expect((await request('GET', `tracks/${TRACK}/lines/mine`, BOB)).status).toBe(404);
+  });
+
+  it('keeps the splits sent with a run, and gives them out on the board', async () => {
+    const splits = '6.5,12,18,24,30,36,42,48,60';
+    await request('POST', `tracks/${TRACK}/runs?time=60&splits=${splits}`, ALICE, line);
+    const board = (await (
+      await request('GET', `tracks/${TRACK}/board`, BOB)
+    ).json()) as BoardAnswer;
+    expect(board.top[0].splits).toEqual([6.5, 12, 18, 24, 30, 36, 42, 48, 60]);
   });
 
   it('takes marks and gives back the changed tiles', async () => {

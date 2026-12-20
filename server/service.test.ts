@@ -89,8 +89,8 @@ describe('runs and the leaderboard', () => {
   it('keeps a first finish as the player best', () => {
     expect(service.run(TRACK, 'alice', 60, line(1))).toEqual({ best: true });
     expect(service.board(TRACK, 'alice')).toEqual({
-      top: [{ place: 1, name: 'Driver 5500', timeSeconds: 60, you: true }],
-      you: { place: 1, name: 'Driver 5500', timeSeconds: 60, you: true },
+      top: [{ place: 1, name: 'Driver 5500', timeSeconds: 60, you: true, splits: null }],
+      you: { place: 1, name: 'Driver 5500', timeSeconds: 60, you: true, splits: null },
     });
   });
 
@@ -146,6 +146,39 @@ describe('runs and the leaderboard', () => {
   it('refuses unknown tracks', async () => {
     expect(await refusal(() => service.run('nope', 'alice', 60, line(1)))).toBe(404);
     expect(await refusal(() => service.board('nope', 'alice'))).toBe(404);
+  });
+
+  it('keeps the splits sent with a best, and gives them out on the board', () => {
+    const splits = [5, 10, 15, 20, 25, 30, 35, 40, 60];
+    service.run(TRACK, 'alice', 60, line(1), splits);
+    service.run(TRACK, 'bob', 70, line(2));
+    const board = service.board(TRACK, 'bob');
+    expect(board.top[0].splits).toEqual(splits);
+    expect(board.you?.splits).toBeNull();
+  });
+
+  it('replaces the splits with a faster best’s, and keeps them with a slower finish', () => {
+    service.run(TRACK, 'alice', 60, line(1), [5, 10, 15, 20, 25, 30, 35, 40, 60]);
+    service.run(TRACK, 'alice', 65, line(2), [4, 10, 15, 20, 25, 30, 35, 40, 65]);
+    expect(service.board(TRACK, 'alice').you?.splits?.[0]).toBe(5);
+    service.run(TRACK, 'alice', 55, line(3), [3, 10, 15, 20, 25, 30, 35, 40, 55]);
+    expect(service.board(TRACK, 'alice').you?.splits?.[0]).toBe(3);
+  });
+
+  it('gives the splits of a player below the top of the board', () => {
+    for (let i = 0; i < 11; i++) service.run(TRACK, `p${i}`, 50 + i, line(i));
+    service.run(TRACK, 'slow', 70, line(1), [5, 10, 15, 20, 25, 30, 35, 40, 70]);
+    expect(service.board(TRACK, 'slow').you?.splits?.[8]).toBe(70);
+  });
+
+  it('refuses splits that could not have been driven, keeping no best', async () => {
+    expect(await refusal(() => service.run(TRACK, 'alice', 60, line(1), [5, 60]))).toBe(400);
+    expect(
+      await refusal(() =>
+        service.run(TRACK, 'alice', 60, line(1), [5, 10, 15, 20, 25, 30, 35, 40, 61]),
+      ),
+    ).toBe(400);
+    expect(service.board(TRACK, 'alice').you).toBeNull();
   });
 
   it('refuses unbelievable times, leaving the board as it was', async () => {

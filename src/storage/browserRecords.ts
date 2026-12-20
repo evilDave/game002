@@ -19,7 +19,11 @@ export class BrowserRecordStore implements RecordStore {
   async loadBest(trackKey: string): Promise<BestRun | null> {
     const stored = await this.get<StoredBest>(`${trackKey}/best`);
     return stored
-      ? { timeSeconds: stored.timeSeconds, segments: unpackSegments(stored.packed) }
+      ? {
+          timeSeconds: stored.timeSeconds,
+          segments: unpackSegments(stored.packed),
+          splits: stored.splits ?? null,
+        }
       : null;
   }
 
@@ -27,6 +31,7 @@ export class BrowserRecordStore implements RecordStore {
     const stored: StoredBest = {
       timeSeconds: best.timeSeconds,
       packed: packSegments(best.segments),
+      splits: best.splits,
     };
     await this.put(`${trackKey}/best`, stored);
   }
@@ -75,6 +80,8 @@ interface StoredBest {
   timeSeconds: number;
   /** Segments as x1, y1, x2, y2, alpha, surface number, repeated. */
   packed: Float32Array;
+  /** Missing from a best kept before splits were. */
+  splits?: number[] | null;
 }
 
 const SURFACES = ['tarmac', 'gravel', 'grass'] as const;

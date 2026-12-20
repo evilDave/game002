@@ -7,6 +7,7 @@ const entry = (place: number, name: string, timeSeconds: number, you = false): B
   name,
   timeSeconds,
   you,
+  splits: null,
 });
 
 const unescape = (text: string) =>

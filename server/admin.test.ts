@@ -223,11 +223,11 @@ describe('overview', () => {
     player('bbbbbbbbbbbb', 'Slow', NOON);
     const line = new Uint8Array(0);
     storage.saveBest(
-      { track: TRACK, keyHash: 'bbbbbbbbbbbb', timeSeconds: 80, achievedAt: 1 },
+      { track: TRACK, keyHash: 'bbbbbbbbbbbb', timeSeconds: 80, achievedAt: 1, splits: null },
       line,
     );
     storage.saveBest(
-      { track: TRACK, keyHash: 'aaaaaaaaaaaa', timeSeconds: 70, achievedAt: 2 },
+      { track: TRACK, keyHash: 'aaaaaaaaaaaa', timeSeconds: 70, achievedAt: 2, splits: null },
       line,
     );
     storage.saveTrackVersion(TRACK, 4);
@@ -285,8 +285,14 @@ describe('actions', () => {
     });
     storage.savePlayer({ keyHash: ALICE, name: 'Alice', chosenName: true });
     storage.savePlayer({ keyHash: BOB, name: 'Bob', chosenName: false });
-    storage.saveBest({ track: TRACK, keyHash: ALICE, timeSeconds: 61.5, achievedAt: 1 }, line(1));
-    storage.saveBest({ track: TRACK, keyHash: BOB, timeSeconds: 70, achievedAt: 2 }, line(2));
+    storage.saveBest(
+      { track: TRACK, keyHash: ALICE, timeSeconds: 61.5, achievedAt: 1, splits: null },
+      line(1),
+    );
+    storage.saveBest(
+      { track: TRACK, keyHash: BOB, timeSeconds: 70, achievedAt: 2, splits: null },
+      line(2),
+    );
   });
 
   async function refusal(run: () => unknown): Promise<number> {
@@ -312,7 +318,10 @@ describe('actions', () => {
     expect(storage.best(TRACK, ALICE)).toBeUndefined();
     expect(admin.overview().tracks[0].record?.name).toBe('Bob');
     expect(storage.keptBests()).toEqual([
-      { best: { track: TRACK, keyHash: ALICE, timeSeconds: 61.5, achievedAt: 1 }, line: line(1) },
+      {
+        best: { track: TRACK, keyHash: ALICE, timeSeconds: 61.5, achievedAt: 1, splits: null },
+        line: line(1),
+      },
     ]);
   });
 

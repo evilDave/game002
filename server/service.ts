@@ -15,6 +15,7 @@ import {
 import { unpackSegments } from '../shared/segmentCodec';
 import { packTileBundle } from '../shared/tileBundle';
 import { SURFACE_CONFIG } from '../src/config/surfaces';
+import { checkSplits } from '../src/rules/splits';
 import type { MarkSegment } from '../src/rules/marks';
 import type { BoardRow, PlayerRow, RecordsStorage } from './storage';
 import { checkRunTime, checkSegmentsOnMap, type TrackInfo } from './tracks';
@@ -116,21 +117,27 @@ export class RecordsService {
     return { name, chosenName: true };
   }
 
-  /** Keeps a finished run if it is the player's fastest on the track. */
+  /** Keeps a finished run, with its splits if sent, if it is the player's fastest on the track. */
   run(
     track: string,
     keyHash: string,
     timeSeconds: number,
     line: Uint8Array<ArrayBuffer>,
+    splits: number[] | null = null,
   ): RunAnswer {
     const info = this.track(track);
     if (!checkRunTime(timeSeconds, info)) throw new HttpError(400, 'That time is not believable');
+    if (splits && !checkSplits(splits, info.gates, timeSeconds))
+      throw new HttpError(400, 'Those splits are not believable');
     if (line.byteLength > LIMITS.maxLineBytes) throw new HttpError(413, 'That line is too long');
     this.unpackOnMap(line, info);
     this.ensurePlayer(keyHash);
     const kept = this.storage.best(track, keyHash);
     if (kept && kept.timeSeconds <= timeSeconds) return { best: false };
-    this.storage.saveBest({ track, keyHash, timeSeconds, achievedAt: this.options.now() }, line);
+    this.storage.saveBest(
+      { track, keyHash, timeSeconds, achievedAt: this.options.now(), splits },
+      line,
+    );
     return { best: true };
   }
 
@@ -141,6 +148,7 @@ export class RecordsService {
       name: row.name,
       timeSeconds: row.timeSeconds,
       you: row.keyHash === keyHash,
+      splits: row.splits,
     });
     const top = this.storage.board(track, LIMITS.boardSize).map((row, i) => entry(row, i + 1));
     let you = top.find((e) => e.you) ?? null;
