@@ -1,22 +1,11 @@
-import type { DevGate } from './devAccess';
-import {
-  applySavedDevSettings,
-  forgetDevSettings,
-  hasSavedDevSettings,
-  loadDevSettings,
-  saveDevSettings,
-} from './devSettings';
+import { forgetDevSettings, loadDevSettings, saveDevSettings } from './devSettings';
 import { FRAME_RATE_READOUT_CONFIG } from '../config/frameRateReadout';
 import { RENDERING_CONFIG } from '../config/rendering';
 import { TRACKS } from '../level/tracks';
 import type { SlideTest } from '../rules/slideTest';
 import { STANDARD_VALUES, TUNABLES, type Tunable } from './tunables';
 
-/** Typed anywhere, shows or hides the Dev button. */
-const SECRET = 'dev';
-/** Quick taps on the title that do the same on touch screens. */
-const TITLE_TAPS = 5;
-/** Pressed while the Dev button is shown, throws the car into the last slide test again. */
+/** Pressed in a race, throws the car into the last slide test again. */
 const REPEAT_SLIDE_KEY = 't';
 /** The tunables section the slide test's buttons go under. */
 const SLIDE_SECTION = 'Try a slide';
@@ -54,12 +43,18 @@ const SLIDE_BUTTONS: [SlideTest['where'], string][] = [
   ['gravel', 'On gravel'],
 ];
 
+/** The dev menu, once made. */
+export interface DevMenu {
+  /** Opens the menu, or closes it if open. */
+  toggle(): void;
+}
+
 /**
- * The hidden menu for testing and tuning. The gate says whether it may open: freely, or behind the
- * admin password on the Cloudflare copy. Until it is open, kept settings are not applied and the
- * Dev button is not shown.
+ * The menu for testing and tuning, made only for a browser signed in as admin (see `DevGate`).
+ * Making it writes the kept settings into the config. It opens from the foyer's Dev button and,
+ * in a race, from its own Dev button at the top right.
  */
-export function createDevMenu(title: HTMLElement, actions: DevActions, gate: DevGate): void {
+export function createDevMenu(actions: DevActions): DevMenu {
   const settings = loadDevSettings();
   const button = document.createElement('button');
   button.className = 'dev-button';
@@ -68,49 +63,15 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
   panel.className = 'dev-panel';
   document.body.append(button, panel);
 
-  let unlocked = false;
-  const showButton = (visible: boolean) => {
-    settings.visible = visible;
-    button.style.display = visible ? 'block' : 'none';
-    if (!visible) setOpen(false);
-    saveDevSettings(settings);
-  };
-  /** Once the gate opens: the kept settings go into the config, and the tunables are listed. */
-  const whenUnlocked = () => {
-    if (unlocked) return;
-    unlocked = true;
-    applySavedDevSettings();
-    listTunables();
-    actions.showReadout(settings.readout);
-    actions.showFrameRate(settings.frameRate);
-  };
-  /** Typed `dev` or tapped the title: hides the button, or shows it once the gate opens. */
-  const toggle = async () => {
-    if (settings.visible && unlocked) {
-      showButton(false);
-      return;
-    }
-    if (!(await gate.unlock())) return;
-    whenUnlocked();
-    showButton(true);
-  };
   const setOpen = (open: boolean) => {
     panel.classList.toggle('open', open);
     actions.onOpenChange(open);
   };
+  const toggle = () => setOpen(!panel.classList.contains('open'));
   button.addEventListener('click', (event) => {
     event.stopPropagation();
-    setOpen(!panel.classList.contains('open'));
+    toggle();
   });
-  button.style.display = 'none';
-  // Behind the password, the server is asked only when this browser keeps dev settings.
-  if (hasSavedDevSettings()) {
-    void gate.check().then((open) => {
-      if (!open) return;
-      whenUnlocked();
-      showButton(settings.visible);
-    });
-  }
 
   let lastThrow: SlideTest['where'] | null = null;
   const throwCar = (where: SlideTest['where'], note?: HTMLElement) => {
@@ -120,24 +81,9 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
     if (thrown) setOpen(false);
   };
 
-  let typed = '';
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof HTMLInputElement) return;
-    const key = event.key.toLowerCase();
-    typed = (typed + key).slice(-SECRET.length);
-    if (typed === SECRET) void toggle();
-    else if (key === REPEAT_SLIDE_KEY && unlocked && settings.visible && lastThrow) {
-      throwCar(lastThrow);
-    }
-  });
-  let taps: number[] = [];
-  title.addEventListener('touchend', () => {
-    const now = performance.now();
-    taps = [...taps.filter((t) => now - t < 2000), now];
-    if (taps.length >= TITLE_TAPS) {
-      taps = [];
-      void toggle();
-    }
+    if (event.key.toLowerCase() === REPEAT_SLIDE_KEY && lastThrow) throwCar(lastThrow);
   });
 
   panel.innerHTML = `
@@ -272,4 +218,9 @@ export function createDevMenu(title: HTMLElement, actions: DevActions, gate: Dev
       list.appendChild(row);
     }
   }
+
+  listTunables();
+  actions.showReadout(settings.readout);
+  actions.showFrameRate(settings.frameRate);
+  return { toggle };
 }

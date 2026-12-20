@@ -1,20 +1,20 @@
-// Dev settings first: they write saved tuning into the config objects before anything reads them.
-import './dev/devSettings';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
+import { API_BASE } from '../shared/protocol';
 import { SurfaceMap } from '../shared/surfaceMap';
+import { adminSession } from './admin/session';
 import { TRACK_CREW_CONFIG } from './config/crew';
 import { GROUND_CONFIG } from './config/ground';
 import { MARKS_CONFIG } from './config/marks';
 import { RENDERING_CONFIG } from './config/rendering';
 import { TRACK_CONFIG } from './config/track';
-import { ADMIN_SESSION } from './dev/adminSignIn';
 import { DEV_MENU_ACCESS, DevGate } from './dev/devAccess';
 import { createDevMenu } from './dev/devMenu';
+import { applySavedDevSettings, hasSavedDevSettings } from './dev/devSettings';
 import { devTrack } from './dev/devTrack';
 import { FrameRateReadout } from './dev/frameRateReadout';
 import { HandlingReadout } from './dev/handlingReadout';
@@ -43,6 +43,12 @@ import { playerKey } from './storage/player';
 import { ServerClient } from './storage/serverClient';
 import { SharedRecords } from './storage/sharedRecords';
 
+// Signed in as admin (at the admin page), the browser has the dev menu. Its kept settings go into
+// the config objects first, before anything is built from them. The question waits only where
+// this browser keeps dev settings; otherwise the game starts and the answer follows.
+const devGate = new DevGate(DEV_MENU_ACCESS, adminSession(API_BASE));
+if (hasSavedDevSettings() && (await devGate.check())) applySavedDevSettings();
+
 const pageZoom = new PageZoomGuard();
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
@@ -63,7 +69,6 @@ sky.intensity = RENDERING_CONFIG.skyLightIntensity;
 const sun = new DirectionalLight('sun', new Vector3(-0.4, -1, 0.5), scene);
 sun.intensity = RENDERING_CONFIG.sunIntensity;
 
-const devGate = new DevGate(DEV_MENU_ACCESS, ADMIN_SESSION);
 const track = buildTrack(parseTrack((await devTrack(devGate)).text), TRACK_CONFIG);
 const layerOptions = {
   widthM: track.widthM,
@@ -163,38 +168,36 @@ async function sendBrowserBestOnce(client: ServerClient): Promise<void> {
   localStorage.setItem(sentKey, '1');
 }
 
-// No dev menu where it is off; on the Cloudflare copy it is behind the admin password.
+// The dev menu, and the foyer's Dev and Admin buttons, only for a browser signed in as admin.
 const readout = DEV_MENU_ACCESS !== 'off' ? new HandlingReadout() : null;
 const frameRate = DEV_MENU_ACCESS !== 'off' ? new FrameRateReadout(engine, scene) : null;
-if (readout && frameRate) {
-  createDevMenu(
-    hud.title,
-    {
-      clearRecords: () => game.clearRecords(),
-      runCrew: () => game.runCrewNow(),
-      throwCar: (where) => game.throwCar(where),
-      showReadout: (visible) => readout.show(visible),
-      showFrameRate: (visible) => frameRate.show(visible),
-      setResolution: (share) => {
-        RENDERING_CONFIG.resolutionShare = share;
-        applyResolution();
-      },
-      showMarks: (visible) => {
-        for (const layer of [allMarks, bestMarks, recordMarks]) layer.visible = visible;
-      },
-      onTuned: (tunable) => {
-        if (tunable.section === LINES_SECTION) game.redrawLines();
-        if (tunable.section === CREW_SECTION) kerbs.build();
-      },
-      onOpenChange: (open) => {
-        controls.active = !open && game.racing;
-        if (open) controls.showCursor();
-        else if (controls.active) controls.hideCursor();
-      },
+void devGate.check().then((admin) => {
+  if (!admin || !readout || !frameRate) return;
+  const devMenu = createDevMenu({
+    clearRecords: () => game.clearRecords(),
+    runCrew: () => game.runCrewNow(),
+    throwCar: (where) => game.throwCar(where),
+    showReadout: (visible) => readout.show(visible),
+    showFrameRate: (visible) => frameRate.show(visible),
+    setResolution: (share) => {
+      RENDERING_CONFIG.resolutionShare = share;
+      applyResolution();
     },
-    devGate,
-  );
-}
+    showMarks: (visible) => {
+      for (const layer of [allMarks, bestMarks, recordMarks]) layer.visible = visible;
+    },
+    onTuned: (tunable) => {
+      if (tunable.section === LINES_SECTION) game.redrawLines();
+      if (tunable.section === CREW_SECTION) kerbs.build();
+    },
+    onOpenChange: (open) => {
+      controls.active = !open && game.racing;
+      if (open) controls.showCursor();
+      else if (controls.active) controls.hideCursor();
+    },
+  });
+  hud.showAdminButtons(() => devMenu.toggle());
+});
 
 engine.runRenderLoop(() => {
   const frameStart = performance.now();

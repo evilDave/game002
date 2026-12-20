@@ -28,6 +28,7 @@ export class Records extends DurableObject<Env> {
       password: env.ADMIN_PASSWORD,
       now: () => Date.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      localCookie: env.LOCAL_ADMIN_COOKIE || undefined,
     });
     void ctx.blockConcurrencyWhile(async () => {
       if ((await ctx.storage.getAlarm()) === null) {

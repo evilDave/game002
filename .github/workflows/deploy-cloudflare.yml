@@ -3,7 +3,8 @@
 # the work merged since the last deploy has been tried on the GitHub Pages preview (deploy.yml),
 # which deploys every push to main. It runs the usual checks first, so a broken build is never
 # deployed, and its run summary lists the commits it releases. Needs the repository secrets
-# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and ADMIN_PASSWORD for the admin page.
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and ADMIN_PASSWORD for the admin page, without
+# which it stops before building (set it with `npm run secrets:push`).
 name: Deploy to Cloudflare
 
 on:
@@ -30,6 +31,16 @@ jobs:
         run: |
           echo "::error::Deploy from main: pick \"Branch: main\" under \"Run workflow\"."
           exit 1
+      # The admin password is checked first, so a deploy without it stops here, before anything
+      # is built, rather than leaving a live admin page (and dev menu) that refuses every sign-in.
+      - name: Admin password is set
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$ADMIN_PASSWORD" ]; then
+            echo "::error::The ADMIN_PASSWORD repository secret is not set: run \`npm run secrets:push\` with secrets/cloudflare.env filled in."
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           # The whole history, to list the commits since the last deploy.
@@ -65,22 +76,17 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
-      # The Cloudflare copy has its dev menu behind the admin password: see src/dev/devAccess.ts.
+      # The dev menu opens only for a browser signed in at the admin page: see src/dev/devAccess.ts.
       - run: npm run build
         env:
           VITE_DEPLOY_TARGET: cloudflare
-      # The admin page's password, which also opens the dev menu here: the repository secret
-      # ADMIN_PASSWORD, uploaded with the deploy. Without the secret, a password set before stays.
+      # The admin page's password, whose sign-in also opens the dev menu: the repository secret
+      # ADMIN_PASSWORD, uploaded with the deploy.
       - name: Admin password
         env:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
-          if [ -z "$ADMIN_PASSWORD" ]; then
-            echo "::warning::No ADMIN_PASSWORD secret: the admin page keeps any password set before, or refuses every sign-in."
-            echo '{}' > "$RUNNER_TEMP/secrets.json"
-          else
-            node -e 'process.stdout.write(JSON.stringify({ ADMIN_PASSWORD: process.env.ADMIN_PASSWORD }))' > "$RUNNER_TEMP/secrets.json"
-          fi
+          node -e 'process.stdout.write(JSON.stringify({ ADMIN_PASSWORD: process.env.ADMIN_PASSWORD }))' > "$RUNNER_TEMP/secrets.json"
       - run: npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

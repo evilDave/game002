@@ -265,6 +265,28 @@ describe('admin', () => {
     const after = await request('GET', 'admin/overview', undefined, undefined, { Cookie: cookie });
     expect(after.status).toBe(401);
   });
+
+  it('locally, names the cookie for this server and lets plain http keep it', async () => {
+    admin = new AdminService(storage, new Map([[TRACK, track]]), {
+      password: 'secret',
+      now: () => 0,
+      sleep: async () => undefined,
+      localCookie: 'game002_admin_8790',
+    });
+    const response = await signIn();
+    const set = response.headers.get('Set-Cookie') ?? '';
+    expect(set).toMatch(/^game002_admin_8790=[0-9a-f]{64};/);
+    expect(set).not.toContain('Secure');
+    for (const part of ['HttpOnly', 'SameSite=Strict', 'Path=/api/', 'Max-Age=2592000'])
+      expect(set).toContain(part);
+    const cookie = cookieFrom(response);
+    const asked = await request('GET', 'admin/session', undefined, undefined, { Cookie: cookie });
+    expect(await asked.json()).toEqual({ signedIn: true });
+    // Another checkout's cookie, under the usual name, is not this server's session.
+    const other = { Cookie: cookie.replace('game002_admin_8790', 'game002_admin') };
+    const elsewhere = await request('GET', 'admin/session', undefined, undefined, other);
+    expect(await elsewhere.json()).toEqual({ signedIn: false });
+  });
 });
 
 describe('admin actions', () => {

@@ -1,6 +1,7 @@
 # Check and build the game on every push to main, then deploy it to GitHub Pages: the preview of
-# main, with the dev menu open and records kept in each browser, for trying merged work (on a phone
-# or tablet too) before it is released to Cloudflare by hand (deploy-cloudflare.yml).
+# main, with records kept in each browser, for trying merged work (on a phone or tablet too) before
+# it is released to Cloudflare by hand (deploy-cloudflare.yml). Its admin sign-in, which opens the
+# dev menu, uses the repository secret PAGES_ADMIN_PASSWORD (set by `npm run secrets:push`).
 # The deploy only runs if every check passes, so a broken push never replaces the preview.
 name: Deploy to GitHub Pages
 
@@ -32,10 +33,19 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
-      # The GitHub Pages copy keeps the dev menu: see src/dev/devAccess.ts.
+      # Pages has no server, so the build keeps a salted hash of the admin password for the browser
+      # to check (vite.config.ts). Without the secret, this copy has no sign-in and no dev menu.
+      - name: Admin password
+        env:
+          PAGES_ADMIN_PASSWORD: ${{ secrets.PAGES_ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$PAGES_ADMIN_PASSWORD" ]; then
+            echo "::warning::No PAGES_ADMIN_PASSWORD secret: this Pages copy has no admin sign-in and no dev menu."
+          fi
       - run: npm run build
         env:
           VITE_DEPLOY_TARGET: pages
+          PAGES_ADMIN_PASSWORD: ${{ secrets.PAGES_ADMIN_PASSWORD }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

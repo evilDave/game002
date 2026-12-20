@@ -1,18 +1,13 @@
-import { DEV_MENU_ACCESS } from './devAccess';
 import { TUNABLES } from './tunables';
 
 /**
- * Saved dev-menu changes, written into the config objects as this module loads where the dev menu
- * is open to all. main.ts imports it before anything else, so every part of the game sees the
- * changed values. Behind the admin password they are written in only once the browser's admin
- * session is confirmed (`applySavedDevSettings`), and without a dev menu never, so a value changed
- * before cannot carry on.
+ * Saved dev-menu changes. main.ts writes them into the config objects before it builds the stage,
+ * and only once the browser is known to be signed in as admin (`applySavedDevSettings`); without a
+ * dev menu never, so a value changed before cannot carry on.
  */
 const STORAGE_KEY = 'game002.dev';
 
 interface DevSettings {
-  /** True when the Dev button is shown. */
-  visible: boolean;
   /** True when the handling readout is shown. */
   readout: boolean;
   /** True when the frame-rate readout is shown. */
@@ -27,14 +22,13 @@ export function loadDevSettings(): DevSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<DevSettings>;
     return {
-      visible: saved.visible ?? false,
       readout: saved.readout ?? false,
       frameRate: saved.frameRate ?? false,
       values: saved.values ?? {},
       trackId: saved.trackId,
     };
   } catch {
-    return { visible: false, readout: false, frameRate: false, values: {} };
+    return { readout: false, frameRate: false, values: {} };
   }
 }
 
@@ -49,9 +43,7 @@ export function forgetDevSettings(): void {
 /** Whether any dev settings are kept in this browser. */
 export function hasSavedDevSettings(): boolean {
   const settings = loadDevSettings();
-  return (
-    settings.visible || Object.keys(settings.values).length > 0 || settings.trackId !== undefined
-  );
+  return Object.keys(settings.values).length > 0 || settings.trackId !== undefined;
 }
 
 /** Writes the kept dev-menu changes into the config objects. */
@@ -62,5 +54,3 @@ export function applySavedDevSettings(): void {
     if (typeof value === 'number') tunable.target[tunable.key] = value;
   }
 }
-
-if (DEV_MENU_ACCESS === 'open') applySavedDevSettings();

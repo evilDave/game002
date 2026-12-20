@@ -31,7 +31,8 @@ export class Hud {
   private readonly foyerName: HTMLButtonElement;
   private readonly recentList: HTMLElement;
   private recentRuns: readonly RecentRun[] = [];
-  readonly title: HTMLElement;
+  private readonly foyerAdmin: HTMLElement;
+  private readonly foyerDev: HTMLButtonElement;
   /** Shared records: whether there are any, and the board. */
   private shared = false;
   private board: BoardAnswer = { top: [], you: null };
@@ -72,6 +73,10 @@ export class Hud {
           <button class="recent-toggle" data-id="recent-toggle">${TEXTS.recentRuns}<span class="recent-arrow"></span></button>
           <div class="recent-list" data-id="recent-list"></div>
         </div>
+        <div class="foyer-admin" data-id="foyer-admin">
+          <button class="admin-button" data-id="foyer-dev">${TEXTS.devButton}</button>
+          <a class="admin-button" href="admin/">${TEXTS.adminButton}</a>
+        </div>
       </div>`;
     document.body.appendChild(root);
     const find = (id: string) => root.querySelector(`[data-id="${id}"]`) as HTMLElement;
@@ -83,7 +88,6 @@ export class Hud {
     this.steeringMarker = find('steer');
     this.gateArrow = find('arrow');
     this.splits = find('splits');
-    this.title = find('title');
     this.recordRow = find('record-row');
     this.record = find('record');
     this.recordHolder = find('record-holder');
@@ -92,6 +96,8 @@ export class Hud {
     this.foyerBestTime = find('foyer-best-time');
     this.foyerName = find('foyer-name') as HTMLButtonElement;
     this.recentList = find('recent-list');
+    this.foyerAdmin = find('foyer-admin');
+    this.foyerDev = find('foyer-dev') as HTMLButtonElement;
     // On an upright phone the recent runs are folded away, and their heading opens them.
     const recent = find('recent');
     const recentToggle = find('recent-toggle');
@@ -117,6 +123,18 @@ export class Hud {
     this.message.addEventListener('click', () => this.onFinishTapped());
     this.showShared(false);
     this.showFoyer(true);
+  }
+
+  /**
+   * Shows the foyer's Dev and Admin buttons, for a browser signed in as admin: Dev opens the dev
+   * menu, and Admin goes to the admin page. Hidden from everyone else.
+   */
+  showAdminButtons(onDev: () => void): void {
+    this.foyerAdmin.style.display = 'flex';
+    this.foyerDev.addEventListener('click', () => {
+      this.foyerDev.blur();
+      onDev();
+    });
   }
 
   /** Shows or hides everything that needs the records server: record, board and name. */

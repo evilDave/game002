@@ -9,3 +9,5 @@ dist
 # Cloudflare's local tool: its working files, and local settings for the records server.
 .wrangler
 .dev.vars
+# Each copy's admin password (see secrets/*.example and `npm run secrets:push`).
+secrets/*.env
