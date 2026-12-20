@@ -30,6 +30,7 @@ import { PageZoomGuard } from './input/pageZoom';
 import { parseTrack } from './level/parseTrack';
 import { CarView } from './render/carView';
 import { createFenceView } from './render/fenceView';
+import { EffectsView } from './render/effectsView';
 import { FollowCamera } from './render/followCamera';
 import { GatesView } from './render/gatesView';
 import { KerbView } from './render/kerbView';
@@ -116,6 +117,7 @@ const game = new Game({
   hud,
   controls,
   carView: new CarView(scene),
+  effects: new EffectsView(scene),
   gatesView: new GatesView(scene, track),
   camera: new FollowCamera(scene, engine),
   look: new LookControls(canvas, track),

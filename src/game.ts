@@ -1,6 +1,7 @@
 import { CarSound } from './audio/carSound';
 import { CountdownBeep } from './audio/countdownBeep';
 import { AUDIO_CONFIG } from './config/audio';
+import { EFFECTS_CONFIG } from './config/effects';
 import { CAR_CONFIG } from './config/car';
 import { TRACK_CREW_CONFIG } from './config/crew';
 import { GATES_CONFIG } from './config/gates';
@@ -18,6 +19,7 @@ import { addRecentRun } from './hud/recentRuns';
 import type { Controls } from './input/controls';
 import type { LookControls } from './input/lookControls';
 import type { CarView } from './render/carView';
+import type { EffectsView } from './render/effectsView';
 import type { FollowCamera } from './render/followCamera';
 import type { GatesView } from './render/gatesView';
 import type { MarkLayer } from './render/markLayer';
@@ -37,6 +39,8 @@ import {
 } from './rules/run';
 import { crewVisitsDue } from './rules/crew';
 import { endedRunLog } from './rules/runLog';
+import { emitEffects, newEffectEmitter, type EffectSpawn } from './rules/wheelEffects';
+import { createRandom, randomSeed } from './random';
 import { slideTestCar, type SlideTest } from './rules/slideTest';
 import { addSplit, compareSplit, splitOpacity, splitsForGates } from './rules/splits';
 import type { Track } from './rules/track';
@@ -51,6 +55,8 @@ export interface GameParts {
   hud: Hud;
   controls: Controls;
   carView: CarView;
+  /** Dust, smoke, stones and turf thrown up by the wheels. */
+  effects: EffectsView;
   gatesView: GatesView;
   camera: FollowCamera;
   /** Looking around the stage in the foyer. */
@@ -93,6 +99,11 @@ export class Game {
   private carSound: CarSound | null = null;
   /** The imagined engine the car's sound follows (the handling has no gears). */
   private engine: EngineState = engineAtIdle(AUDIO_CONFIG.engine);
+  /** The part-particles each wheel still owes, carried between physics steps. */
+  private effectEmitter = newEffectEmitter();
+  /** Particles to make this frame, from the physics steps since the last. */
+  private spawns: EffectSpawn[] = [];
+  private readonly effectRandom = createRandom(randomSeed());
   /** The wheels after the last physics step, for the tyre sounds. */
   private wheels: WheelState[] = [];
   private saveTimer: number | undefined;
@@ -249,6 +260,9 @@ export class Game {
     this.runSplits = [];
     this.splitShownAt = null;
     hud.showSplits([]);
+    this.effectEmitter = newEffectEmitter();
+    this.spawns = [];
+    this.parts.effects.clear();
     this.shownCountdown = 0;
     this.stepAccumulator = 0;
     camera.snap(this.run.car);
@@ -359,6 +373,8 @@ export class Game {
     this.playSound(input, dt);
     carView.update(this.run.car);
     this.parts.gatesView.showBollards(this.run.bollards);
+    this.parts.effects.show(this.spawns);
+    this.spawns = [];
     if (racing) {
       camera.update(this.run.car, dt);
     } else {
@@ -427,6 +443,17 @@ export class Game {
     this.run = step.run;
     this.axles = step.axles;
     this.wheels = step.wheels;
+    const effects = emitEffects(
+      this.effectEmitter,
+      this.run.car,
+      step.wheels,
+      EFFECTS_CONFIG.kinds,
+      this.parts.effects.rateShare(),
+      dt,
+      this.effectRandom,
+    );
+    this.effectEmitter = effects.emitter;
+    for (const spawn of effects.spawns) this.spawns.push(spawn);
 
     const marks = recordMarks(this.recorder, step.wheels, {
       surfaces: SURFACE_CONFIG,
