@@ -136,12 +136,26 @@ export interface RecordsStorage {
   keysStartingWith(prefix: string): string[];
   /** Forgets a player: their name, standing, visits, bests and lines, and run log. */
   deletePlayer(keyHash: string): void;
+  /**
+   * The player a key's hash plays as: the main player it was joined to, through any chain of
+   * joins, or itself.
+   */
+  mainKey(keyHash: string): string;
+  /**
+   * Joins a duplicate player to their main player, whose name and standing go on: moves the
+   * duplicate's runs, visits and refusals to the main player (`joinActivity`), makes the
+   * duplicate's key, and every key already joined to it, play as the main player from now on,
+   * and forgets the duplicate with any bests it still has. Its bests are the caller's to move first.
+   */
+  joinPlayer(duplicate: string, main: string): void;
 
   best(track: string, keyHash: string): BestRow | undefined;
   saveBest(best: BestRow, line: Uint8Array<ArrayBuffer>): void;
   removeBest(track: string, keyHash: string): void;
   /** A player's bests on every track, with their lines. */
   playerBests(keyHash: string): KeptBest[];
+  /** Every best on every track, without lines. */
+  allBests(): BestRow[];
   /**
    * The fastest bests on a track with their players' names: by time, then earliest set. Hidden
    * and banned players' bests are left out unless `withHidden`.
@@ -212,10 +226,51 @@ export function compareLastSeen(a: PlayerSummary, b: PlayerSummary): number {
   );
 }
 
-type Activity = Omit<
+/** What is kept about a player's visits. */
+export type Activity = Omit<
   PlayerSummary,
   keyof PlayerRow | keyof PlayerStanding | 'runs' | 'finishes' | 'refused' | 'lastRefused'
 >;
+
+/** Requests refused while banned, and when the latest was. */
+export type Refusals = Pick<PlayerSummary, 'refused' | 'lastRefused'>;
+
+/**
+ * A main player's visits with a duplicate's joined to them: the visits added together, the
+ * earliest first seen, and the latest last seen with where it was from and the track.
+ */
+export function joinActivity(main: Activity, duplicate: Activity): Activity {
+  const seen = [main.firstSeen, duplicate.firstSeen].filter((at) => at !== null);
+  const latest = (duplicate.lastSeen ?? -1) > (main.lastSeen ?? -1) ? duplicate : main;
+  return {
+    firstSeen: seen.length ? Math.min(...seen) : null,
+    lastSeen: latest.lastSeen,
+    visits: main.visits + duplicate.visits,
+    lastIp: latest.lastIp,
+    lastCountry: latest.lastCountry,
+    lastCity: latest.lastCity,
+    lastTrack: latest.lastTrack,
+  };
+}
+
+/** A main player's refusals with a duplicate's joined to them. */
+export function joinRefusals(main: Refusals, duplicate: Refusals): Refusals {
+  const last = [main.lastRefused, duplicate.lastRefused].filter((at) => at !== null);
+  return {
+    refused: main.refused + duplicate.refused,
+    lastRefused: last.length ? Math.max(...last) : null,
+  };
+}
+
+const NO_ACTIVITY: Activity = {
+  firstSeen: null,
+  lastSeen: null,
+  visits: 0,
+  lastIp: '',
+  lastCountry: '',
+  lastCity: '',
+  lastTrack: '',
+};
 
 const NO_STANDING: PlayerStanding = { hidden: false, banned: false };
 
@@ -242,6 +297,8 @@ export class MemoryStorage implements RecordsStorage {
   private readonly cleared = new Map<string, number>();
   private readonly log: { entry: AdminLogRow; kept: KeptBest[] }[] = [];
   private readonly crewVisits = new Map<string, number>();
+  /** Keys of joined players, to the main player each now plays as. */
+  private readonly aliases = new Map<string, string>();
 
   player(keyHash: string): PlayerRow | undefined {
     const player = this.playerRows.get(keyHash);
@@ -280,6 +337,34 @@ export class MemoryStorage implements RecordsStorage {
       if (this.runLog[i].keyHash === keyHash) this.runLog.splice(i, 1);
   }
 
+  mainKey(keyHash: string): string {
+    return this.aliases.get(keyHash) ?? keyHash;
+  }
+
+  joinPlayer(duplicate: string, main: string): void {
+    for (const run of this.runLog) if (run.keyHash === duplicate) run.keyHash = main;
+    this.activity.set(
+      main,
+      joinActivity(
+        this.activity.get(main) ?? NO_ACTIVITY,
+        this.activity.get(duplicate) ?? NO_ACTIVITY,
+      ),
+    );
+    const { refused, lastRefused } = joinRefusals(
+      this.refusalsOf(main),
+      this.refusalsOf(duplicate),
+    );
+    if (lastRefused !== null) this.refusals.set(main, { count: refused, last: lastRefused });
+    for (const [key, to] of this.aliases) if (to === duplicate) this.aliases.set(key, main);
+    this.aliases.set(duplicate, main);
+    this.deletePlayer(duplicate);
+  }
+
+  private refusalsOf(keyHash: string): Refusals {
+    const kept = this.refusals.get(keyHash);
+    return { refused: kept?.count ?? 0, lastRefused: kept?.last ?? null };
+  }
+
   best(track: string, keyHash: string): BestRow | undefined {
     const kept = this.bests.get(`${track}/${keyHash}`);
     return kept && { ...kept.best };
@@ -298,6 +383,10 @@ export class MemoryStorage implements RecordsStorage {
       .filter((kept) => kept.best.keyHash === keyHash)
       .map((kept) => ({ best: { ...kept.best }, line: kept.line }))
       .sort((a, b) => (a.best.track < b.best.track ? -1 : a.best.track > b.best.track ? 1 : 0));
+  }
+
+  allBests(): BestRow[] {
+    return [...this.bests.values()].map((kept) => ({ ...kept.best }));
   }
 
   board(
@@ -398,15 +487,7 @@ export class MemoryStorage implements RecordsStorage {
         const runs = this.runLog.filter((run) => run.keyHash === player.keyHash);
         return {
           ...player,
-          ...(this.activity.get(player.keyHash) ?? {
-            firstSeen: null,
-            lastSeen: null,
-            visits: 0,
-            lastIp: '',
-            lastCountry: '',
-            lastCity: '',
-            lastTrack: '',
-          }),
+          ...(this.activity.get(player.keyHash) ?? NO_ACTIVITY),
           runs: runs.length,
           finishes: runs.filter((run) => run.ending === 'finished').length,
           ...this.standing(player.keyHash),

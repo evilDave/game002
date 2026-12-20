@@ -1,5 +1,6 @@
 import type {
   AdminAct,
+  AdminJoinRequest,
   AdminOverview,
   AdminPlayer,
   AdminRenameRequest,
@@ -7,7 +8,16 @@ import type {
 import { MAX_NAME_LENGTH } from '../../shared/names';
 import { PATHS } from '../../shared/protocol';
 import { formatTime } from '../hud/formatTime';
-import { actRequest, confirmation, logWords, type Subject } from './actions';
+import {
+  actRequest,
+  confirmation,
+  joinCandidates,
+  joinConfirmation,
+  joinedBests,
+  logWords,
+  named,
+  type Subject,
+} from './actions';
 import { ago, place, when } from './format';
 import { adminSession, SIGNS_IN_IN_BROWSER } from './session';
 
@@ -91,9 +101,8 @@ function buttons(...list: HTMLButtonElement[]): HTMLElement {
  * Asks the admin to confirm an action, naming what it changes, then asks the server to do it and
  * shows the page again. A refusal is shown in the dialog.
  */
-function ask(act: AdminAct, subject: Subject): void {
+function ask(act: Exclude<AdminAct, { action: 'joinPlayer' }>, subject: Subject): void {
   const asked = confirmation(act, subject);
-  const dialog = el('dialog', { className: 'confirm' });
   let input: HTMLInputElement | null = null;
   if (asked.asksName) {
     input = el('input');
@@ -102,26 +111,139 @@ function ask(act: AdminAct, subject: Subject): void {
     input.required = true;
     input.setAttribute('aria-label', 'New name');
   }
+  const body = (): AdminRenameRequest | undefined => (input ? { name: input.value } : undefined);
+  const { go } = openDialog(
+    asked.title,
+    [el('p', { text: asked.text }), input],
+    asked.button,
+    () => ({
+      act,
+      body: body(),
+    }),
+  );
+  go.disabled = false;
+  input?.select();
+}
+
+/**
+ * Joins duplicates to a main player: lists the other players, those of the main player's name
+ * first and then last seen first, with what tells them apart, to tick the ones that are really
+ * the main player. Once any are ticked, it shows the leaderboard lines the joined player will
+ * have and what else the join changes, and joins them all at once.
+ */
+function joinOthers(main: AdminPlayer, o: AdminOverview): void {
+  const ticked = new Set<AdminPlayer>();
+  const changes = el('div', { className: 'join-changes' });
+  const candidates = joinCandidates(main, o.players);
+  const showChanges = () => {
+    go.disabled = ticked.size === 0;
+    if (ticked.size === 0) {
+      changes.replaceChildren(
+        el('p', { className: 'empty', text: 'Tick the players that are really this one.' }),
+      );
+      return;
+    }
+    const duplicates = candidates.filter((p) => ticked.has(p));
+    const asked = joinConfirmation(main, duplicates);
+    const points = el('ul');
+    for (const point of asked.points) points.append(el('li', { text: point }));
+    const lines = joinedBests(main, duplicates, o.boards);
+    changes.replaceChildren(
+      el('h3', { text: asked.title }),
+      el('p', { text: `${main.name || '—'} on the leaderboards afterwards:` }),
+      table(
+        ['Track', 'Place', 'Player', 'Time', 'Set', 'Was', 'Set aside'],
+        lines.map((line) => [
+          line.track,
+          line.place ?? (main.banned ? 'banned' : 'hidden'),
+          who(main.name, main.id),
+          formatTime(line.timeSeconds),
+          when(line.achievedAt, o.now),
+          line.from,
+          line.setAside.join(', ') || '—',
+        ]),
+        'None of them has a best.',
+      ),
+      points,
+      el('p', { text: asked.text }),
+    );
+  };
+  const rows = candidates.map((p): Cell[] => {
+    const box = el('input');
+    box.type = 'checkbox';
+    box.addEventListener('change', () => {
+      if (box.checked) ticked.add(p);
+      else ticked.delete(p);
+      showChanges();
+    });
+    return [
+      el('label', {}, box, who(p.name, p.id)),
+      el('b', { text: when(p.lastSeen, o.now) }),
+      p.firstSeen === null ? 'before logging' : when(p.firstSeen, o.now),
+      p.runs,
+      p.bests.map((b) => `${b.track} ${formatTime(b.timeSeconds)}`).join(', ') || '—',
+      place(p.city, p.country),
+      standingWords(p, o.now) || '—',
+    ];
+  });
+  const { go, dialog } = openDialog(
+    `Join players to ${named(main)}`,
+    [
+      el('p', {
+        text:
+          `Tick each player that is really ${main.name || 'this one'}: they join it, and it goes ` +
+          'on with its own name. Players of the same name first, then last seen first.',
+      }),
+      table(
+        ['Player', 'Last seen', 'First seen', 'Runs', 'Bests', 'Where', 'Standing'],
+        rows,
+        'There is no other player.',
+      ),
+      changes,
+    ],
+    'Join',
+    () => {
+      if (ticked.size === 0) return null;
+      const body: AdminJoinRequest = { ids: [...ticked].map((p) => p.id) };
+      return { act: { action: 'joinPlayer', id: main.id }, body };
+    },
+  );
+  dialog.classList.add('wide');
+  showChanges();
+}
+
+/**
+ * Opens a dialog with a title, what it says, and a button that sends the action `send` gives
+ * (none while it gives null). The button starts disabled.
+ */
+function openDialog(
+  title: string,
+  content: (Node | null)[],
+  label: string,
+  send: () => { act: AdminAct; body?: unknown } | null,
+): { dialog: HTMLDialogElement; go: HTMLButtonElement } {
+  const dialog = el('dialog', { className: 'confirm' });
   const error = el('p', { className: 'error' });
-  const go = el('button', { text: asked.button, className: 'danger' });
+  const go = el('button', { text: label, className: 'danger' });
   go.type = 'submit';
+  go.disabled = true;
   const cancel = button('Cancel', () => dialog.close(), 'quiet');
   const form = el(
     'form',
     {},
-    el('h2', { text: asked.title }),
-    el('p', { text: asked.text }),
-    input,
+    el('h2', { text: title }),
+    ...content,
     error,
     el('div', { className: 'dialog-buttons' }, cancel, go),
   );
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    const sending = send();
+    if (!sending) return;
     go.disabled = true;
     error.textContent = '';
-    const body: AdminRenameRequest | undefined = input ? { name: input.value } : undefined;
-    const { method, path } = actRequest(act);
-    void api(method, path, body)
+    const { method, path } = actRequest(sending.act);
+    void api(method, path, sending.body)
       .then(async (response) => {
         if (response.status === 401) {
           dialog.close();
@@ -146,7 +268,20 @@ function ask(act: AdminAct, subject: Subject): void {
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();
-  input?.select();
+  return { dialog, go };
+}
+
+/** A player's standing in words: "hidden · banned · refused 3, last 2 h ago". */
+function standingWords(p: AdminPlayer, now: number): string {
+  return [
+    p.hidden ? 'hidden' : '',
+    p.banned ? 'banned' : '',
+    p.refused > 0
+      ? `refused ${p.refused}${p.lastRefused === null ? '' : `, last ${ago(p.lastRefused, now)}`}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 async function api(method: string, path: string, body?: unknown): Promise<Response> {
@@ -276,16 +411,6 @@ function render(o: AdminOverview): void {
   }
 
   const time = (seconds: number | null) => (seconds === null ? '—' : formatTime(seconds));
-  const standing = (p: AdminPlayer): string =>
-    [
-      p.hidden ? 'hidden' : '',
-      p.banned ? 'banned' : '',
-      p.refused > 0
-        ? `refused ${p.refused}${p.lastRefused === null ? '' : `, last ${ago(p.lastRefused, o.now)}`}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
   const playerActions = (p: AdminPlayer): HTMLElement => {
     const act = (action: 'rename' | 'hide' | 'unhide' | 'ban' | 'unban' | 'deletePlayer') => () =>
       ask({ action, id: p.id }, p);
@@ -293,14 +418,15 @@ function render(o: AdminOverview): void {
       button('Rename', act('rename')),
       p.hidden ? button('Show', act('unhide')) : button('Hide', act('hide')),
       p.banned ? button('Unban', act('unban')) : button('Ban', act('ban')),
+      button('Join others…', () => joinOthers(p, o)),
       button('Delete', act('deletePlayer'), 'danger'),
     );
   };
   const playerRow = (p: AdminPlayer): Cell[] => [
     who(p.name, p.id),
+    el('b', { text: when(p.lastSeen, o.now) }),
     playerActions(p),
-    standing(p),
-    when(p.lastSeen, o.now),
+    standingWords(p, o.now),
     p.firstSeen === null ? 'before logging' : when(p.firstSeen, o.now),
     p.visits,
     p.runs,
@@ -355,9 +481,9 @@ function render(o: AdminOverview): void {
       table(
         [
           'Player',
+          'Last seen',
           '',
           'Standing',
-          'Last seen',
           'First seen',
           'Visits',
           'Runs',

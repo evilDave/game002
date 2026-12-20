@@ -98,6 +98,11 @@ describe('parseRoute', () => {
       kind: 'adminAct',
       act: { action: 'clearMarks', track: 'abc123' },
     });
+    expect(act('POST', 'players/0123abcd/join')).toEqual({
+      kind: 'adminAct',
+      act: { action: 'joinPlayer', id: '0123abcd' },
+    });
+    expect(act('PUT', 'players/0123abcd/join')).toEqual({ error: 405 });
     expect(act('GET', 'players/0123abcd')).toEqual({ error: 405 });
     expect(act('POST', 'players/0123abcd/name')).toEqual({ error: 405 });
     expect(act('POST', 'players/0123abcd/explode')).toEqual({ error: 404 });

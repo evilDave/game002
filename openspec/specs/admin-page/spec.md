@@ -93,7 +93,7 @@ and in the last 7 days; playing now; runs and finishes in total and today) and o
 ### Requirement: Players, runs and leaderboards shown
 
 Once signed in, the page SHALL show: the players, last seen first, with their name, a
-short prefix of their key's hash, first and last seen, visits, last IP address, country and city,
+short prefix of their key's hash, their last seen beside them, first seen, visits, last IP address, country and city,
 last track, runs and finishes; who is playing now and on which track; the latest 200 runs, newest
 first; and each track's leaderboard.
 
@@ -106,7 +106,8 @@ first; and each track's leaderboard.
 ### Requirement: Admin actions
 
 Once signed in, the page SHALL let the admin remove a player's best on a track, rename a player,
-hide or show a player, ban or unban a player, delete a player, and clear a track's tyre marks.
+hide or show a player, ban or unban a player, delete a player, join a duplicate player to their main
+player, and clear a track's tyre marks.
 Each SHALL be a server request refused without a live session, naming a player by the short id
 the page shows; an id matching no player, or more than one, SHALL be refused. The server SHALL
 change the records; the page only asks it to.
@@ -134,6 +135,57 @@ change the records; the page only asks it to.
 - **THEN** its picture is empty, its bests and lines stay, and a game holding the old picture
   wipes it at its next restart
 
+### Requirement: Duplicate players joined
+
+A player whose browser lost its key comes back as a new player. The page SHALL let the admin join
+such duplicates to the player they really are, starting from that main player, usually the one last
+seen: each player's row SHALL have a "Join others…" button that lists the other players, those of
+the main player's name (ignoring case) first and then last seen first, with their name, short id,
+last seen, first seen, runs, bests, where from and standing, each with a box to tick. Once any are
+ticked the page SHALL show, before the join is confirmed, the main player's line on each track's
+leaderboard afterwards (its place among the others shown, time, when set, whose time it was, and the
+times set aside), and say that the duplicates' runs and visits join the main player's and, for any
+duplicate hidden or banned, that the main player keeps its own standing. Every ticked player SHALL
+be joined in one request, done whole or refused whole.
+
+The server SHALL then:
+
+- keep the main player's name and standing;
+- keep, on each track, the fastest of their bests with its line, splits and date (the earliest set
+  of equal times, the main player's if still equal), setting the others aside with the admin log,
+  as a removed best is;
+- move the duplicates' runs to the main player, add their visits and refusals to the main
+  player's, and keep the earliest first seen and the latest last seen with its address, place and
+  track;
+- forget the duplicates, so they leave the players list;
+- make each duplicate's key, and every key already joined to a duplicate, play as the main player;
+- keep one admin log entry for the join, under the main player, naming the players joined.
+
+A player SHALL NOT be joined to itself, nor named twice in one join. A join is final.
+
+#### Scenario: Old and new player of one person
+
+- **WHEN** the admin opens "Join others…" on "dkc" and ticks "DKC", where DKC's best on a track
+  is 39.8 s and dkc's 41.2 s
+- **THEN** before joining, the page shows dkc at 39.8 s on that track with 41.2 s set aside; once
+  joined, dkc holds 39.8 s with DKC's line, dkc's 41.2 s is kept with the admin log, DKC's runs
+  show under dkc, and DKC is no longer in the players list
+
+#### Scenario: Several duplicates at once
+
+- **WHEN** the admin ticks two duplicates of the main player, each with a best on a track
+- **THEN** both are joined in one go, and the fastest of the three bests is the main player's
+
+#### Scenario: Chain of joins
+
+- **WHEN** A has been joined to B, and B is then joined to C
+- **THEN** a browser with A's key or B's key plays as C
+
+#### Scenario: Joined to itself
+
+- **WHEN** a join names the main player among the players to join
+- **THEN** the server refuses it and nothing changes
+
 ### Requirement: Banned players refused
 
 The server SHALL refuse every request carrying a banned player's key, counting each refusal and
@@ -151,7 +203,8 @@ left off the leaderboards as a hidden player's are.
 Each admin action SHALL be confirmed in the page first, naming what it changes, and SHALL be kept
 in an admin log the page shows, newest first: when, what was done to which player or track, and
 the admin's address. There SHALL be no undo, but a best removed, by removing it or deleting its
-player, SHALL be kept with the log, time and line, so it could be put back by hand.
+player, or set aside by a join, SHALL be kept with the log, time and line, so it could be put back
+by hand.
 
 #### Scenario: Cancelled
 

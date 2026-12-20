@@ -35,6 +35,31 @@ export interface AdminPlayer {
   /** Requests refused while banned, and when the latest was (null for none). */
   refused: number;
   lastRefused: number | null;
+  /** The player's best on each track they have one, by track. */
+  bests: AdminBest[];
+}
+
+/** A player's best on a track, as the admin page needs it to say what a join changes. */
+export interface AdminBest {
+  track: string;
+  timeSeconds: number;
+  /** When it was set, milliseconds since 1970. */
+  achievedAt: number;
+}
+
+/**
+ * Which best stays when players are joined and more than one has a best on a track: the fastest,
+ * or of equal times the one set first, or of those the first given (the main player's, given first).
+ */
+export function fastestBest<T extends Pick<AdminBest, 'timeSeconds' | 'achievedAt'>>(
+  bests: readonly T[],
+): T {
+  return bests.reduce((kept, best) =>
+    best.timeSeconds < kept.timeSeconds ||
+    (best.timeSeconds === kept.timeSeconds && best.achievedAt < kept.achievedAt)
+      ? best
+      : kept,
+  );
 }
 
 export interface AdminRun {
@@ -87,6 +112,8 @@ export interface AdminBoardEntry {
 /** Something the admin can do. Players are named by their short id. */
 export type AdminAct =
   | { action: 'rename' | 'hide' | 'unhide' | 'ban' | 'unban' | 'deletePlayer'; id: string }
+  /** Joins the players named in the body (`AdminJoinRequest`) to the main player `id`. */
+  | { action: 'joinPlayer'; id: string }
   | { action: 'removeBest'; track: string; id: string }
   | { action: 'clearMarks'; track: string };
 
@@ -94,6 +121,11 @@ export type AdminAction = AdminAct['action'];
 
 export interface AdminRenameRequest {
   name: string;
+}
+
+/** The players to join to the main player, by their short ids. */
+export interface AdminJoinRequest {
+  ids: string[];
 }
 
 /** One thing the admin did, as the page shows it; also the answer to an action. */

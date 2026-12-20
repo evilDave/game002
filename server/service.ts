@@ -56,6 +56,14 @@ export class RecordsService {
     protected readonly options: ServiceOptions,
   ) {}
 
+  /**
+   * The player a key's hash plays as: the main player it was joined to, or itself. Every request
+   * from a player goes by this, so a joined key's runs, bests and name are the main player's.
+   */
+  mainKey(keyHash: string): string {
+    return this.storage.mainKey(keyHash);
+  }
+
   /** The player, made with a suggested name if new. */
   player(keyHash: string): PlayerAnswer {
     const { name, chosenName } = this.ensurePlayer(keyHash);

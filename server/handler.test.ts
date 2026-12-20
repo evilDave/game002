@@ -292,7 +292,11 @@ describe('admin', () => {
 describe('admin actions', () => {
   /** Alice's short id, as the admin page shows it. */
   async function aliceId(): Promise<string> {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ALICE));
+    return idOf(ALICE);
+  }
+
+  async function idOf(key: string): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
     return [...new Uint8Array(digest)]
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('')
@@ -389,6 +393,49 @@ describe('admin actions', () => {
     expect(board.top).toEqual([]);
     await request('POST', `admin/players/${id}/unban`, undefined, undefined, { Cookie: cookie });
     expect((await request('GET', 'player', ALICE)).status).toBe(200);
+  });
+
+  it('takes a request with a joined player’s key as from the main player', async () => {
+    await request('POST', `tracks/${TRACK}/runs?time=60`, ALICE, line);
+    await request('PUT', 'player/name', BOB, JSON.stringify({ name: 'dkc' }));
+    await request('POST', `tracks/${TRACK}/runs?time=70`, BOB, line);
+    const cookie = cookieFrom(await signIn());
+    const joined = await request(
+      'POST',
+      `admin/players/${await idOf(BOB)}/join`,
+      undefined,
+      JSON.stringify({ ids: [await idOf(ALICE)] }),
+      { Cookie: cookie },
+    );
+    expect(joined.status).toBe(200);
+    expect(await (await request('GET', 'player', ALICE)).json()).toEqual({
+      name: 'dkc',
+      chosenName: true,
+    });
+    for (const key of [ALICE, BOB]) {
+      const board = (await (
+        await request('GET', `tracks/${TRACK}/board`, key)
+      ).json()) as BoardAnswer;
+      expect(board.top).toEqual([
+        { place: 1, name: 'dkc', timeSeconds: 60, you: true, splits: null },
+      ]);
+    }
+    expect(
+      await (await request('POST', `tracks/${TRACK}/runs?time=50`, ALICE, line)).json(),
+    ).toEqual({ best: true });
+    await request(
+      'POST',
+      `tracks/${TRACK}/log`,
+      ALICE,
+      JSON.stringify({ ending: 'finished', elapsedSeconds: 50, gatesCleared: 9, tuned: false }),
+    );
+    const recent = (await (
+      await request('GET', `tracks/${TRACK}/recent`, BOB)
+    ).json()) as RecentRunsAnswer;
+    expect(recent.runs.map((r) => r.timeSeconds)).toEqual([50]);
+    await request('PUT', 'player/name', ALICE, JSON.stringify({ name: 'Dave' }));
+    expect(storage.players().map((p) => [p.name, p.visits])).toEqual([['Dave', 1]]);
+    expect(storage.best(TRACK, storage.players()[0].keyHash)?.timeSeconds).toBe(50);
   });
 
   it('tells a game holding a picture from before a clear to wipe it', async () => {

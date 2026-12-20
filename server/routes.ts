@@ -30,6 +30,7 @@ const TRACK_PATH =
 
 /** A player as the admin names them: the start of their key's hash, in lowercase hex. */
 const ADMIN_PLAYER = /^admin\/players\/([0-9a-f]{4,64})(?:\/(name|hide|unhide|ban|unban))?$/;
+const ADMIN_JOIN = /^admin\/players\/([0-9a-f]{4,64})\/join$/;
 const ADMIN_TRACK = /^admin\/tracks\/([A-Za-z0-9]{1,32})\/(?:marks|bests\/([0-9a-f]{4,64}))$/;
 
 /** Works out which request this is from its method and address (under /api/). */
@@ -47,6 +48,10 @@ export function parseRoute(method: string, url: URL): Route | RouteError {
     return action ? { kind: 'adminSession', action } : { error: 405 };
   }
   if (path === 'admin/overview') return expect('GET', { kind: 'adminOverview' });
+  const join = ADMIN_JOIN.exec(path);
+  if (join) {
+    return expect('POST', { kind: 'adminAct', act: { action: 'joinPlayer', id: join[1] } });
+  }
   const player = ADMIN_PLAYER.exec(path);
   if (player) {
     const [, id, action] = player;

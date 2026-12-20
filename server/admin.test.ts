@@ -421,4 +421,189 @@ describe('actions', () => {
     ]);
     expect(JSON.stringify(log)).not.toContain(ALICE);
   });
+
+  describe('joining players to a main player', () => {
+    const CAROL = 'ca7010000000000000000';
+    const join = (into: string, ...ids: string[]) =>
+      admin.act({ action: 'joinPlayer', id: into }, { ids }, ADMIN_AT);
+    const best = (track: string, keyHash: string, timeSeconds: number, achievedAt: number) => ({
+      track,
+      keyHash,
+      timeSeconds,
+      achievedAt,
+      splits: null,
+    });
+    const run = (keyHash: string, ending: 'finished' | 'restarted') =>
+      storage.addRun({
+        keyHash,
+        track: TRACK,
+        startedAt: 0,
+        endedAt: 1,
+        ending,
+        timeSeconds: ending === 'finished' ? 80 : null,
+        gatesCleared: 9,
+        gatesTotal: 9,
+        tuned: false,
+      });
+
+    it('moves a duplicate’s faster bests to the main player, setting the slower aside', () => {
+      storage.saveBest({ ...best('test2', ALICE, 55, 3), splits: [20, 55] }, line(3));
+      storage.saveBest(best('test3', BOB, 90, 4), line(4));
+      const entry = join('b0b00000', 'a11ce000');
+      expect(entry).toMatchObject({
+        action: 'joinPlayer',
+        id: 'b0b00000',
+        name: 'Bob',
+        detail: 'Alice (a11ce000), with 0 runs, 2 bests moved and 1 set aside',
+      });
+      expect(storage.playerBests(BOB)).toEqual([
+        { best: best('test1', BOB, 61.5, 1), line: line(1) },
+        { best: { ...best('test2', BOB, 55, 3), splits: [20, 55] }, line: line(3) },
+        { best: best('test3', BOB, 90, 4), line: line(4) },
+      ]);
+      expect(storage.playerBests(ALICE)).toEqual([]);
+      expect(storage.keptBests()).toEqual([{ best: best(TRACK, BOB, 70, 2), line: line(2) }]);
+      expect(admin.overview().tracks[0].record).toMatchObject({ name: 'Bob', timeSeconds: 61.5 });
+    });
+
+    it('keeps the main player’s best where it is the faster, setting the duplicate’s aside', () => {
+      const entry = join('a11ce000', 'b0b00000');
+      expect(entry.detail).toBe('Bob (b0b00000), with 0 runs, 0 bests moved and 1 set aside');
+      expect(storage.playerBests(ALICE)).toEqual([
+        { best: best(TRACK, ALICE, 61.5, 1), line: line(1) },
+      ]);
+      expect(storage.keptBests()).toEqual([{ best: best(TRACK, BOB, 70, 2), line: line(2) }]);
+    });
+
+    it('keeps the earlier of two equal times', () => {
+      storage.saveBest(best(TRACK, BOB, 61.5, 0), line(2));
+      join('a11ce000', 'b0b00000');
+      expect(storage.best(TRACK, ALICE)).toEqual(best(TRACK, ALICE, 61.5, 0));
+      expect(storage.keptBests()).toEqual([{ best: best(TRACK, ALICE, 61.5, 1), line: line(1) }]);
+    });
+
+    it('joins several at once, keeping the fastest of all on each track', () => {
+      storage.savePlayer({ keyHash: CAROL, name: 'Carol', chosenName: true });
+      storage.saveBest(best(TRACK, CAROL, 65, 5), line(5));
+      storage.saveBest(best('test2', CAROL, 40, 6), line(6));
+      run(ALICE, 'finished');
+      run(CAROL, 'restarted');
+      const entry = join('b0b00000', 'a11ce000', 'ca701000');
+      expect(entry).toMatchObject({
+        id: 'b0b00000',
+        name: 'Bob',
+        detail: 'Alice (a11ce000) and Carol (ca701000), with 2 runs, 2 bests moved and 2 set aside',
+      });
+      expect(storage.playerBests(BOB)).toEqual([
+        { best: best(TRACK, BOB, 61.5, 1), line: line(1) },
+        { best: best('test2', BOB, 40, 6), line: line(6) },
+      ]);
+      expect(storage.keptBests()).toEqual([
+        { best: best(TRACK, BOB, 70, 2), line: line(2) },
+        { best: best(TRACK, CAROL, 65, 5), line: line(5) },
+      ]);
+      expect(admin.overview().players.map((p) => [p.name, p.runs])).toEqual([['Bob', 2]]);
+      expect(storage.mainKey(ALICE)).toBe(BOB);
+      expect(storage.mainKey(CAROL)).toBe(BOB);
+    });
+
+    it('moves the runs and visits, keeping the earliest first seen and the latest last seen', () => {
+      run(ALICE, 'finished');
+      run(ALICE, 'restarted');
+      run(BOB, 'finished');
+      const at = (when: number, city: string, track?: string) => ({
+        at: when,
+        ip: `ip-${city}`,
+        country: 'NZ',
+        city,
+        visit: true,
+        track,
+      });
+      storage.seePlayer(ALICE, at(100, 'Wellington'));
+      storage.seePlayer(BOB, at(200, 'Nelson', 'test3'));
+      storage.seePlayer(ALICE, at(300, 'Napier', 'test2'));
+      storage.noteRefused(ALICE, 250);
+      storage.noteRefused(BOB, 150);
+      const entry = join('b0b00000', 'a11ce000');
+      expect(entry.detail).toBe('Alice (a11ce000), with 2 runs, 1 best moved and 1 set aside');
+      expect(admin.overview().players).toEqual([
+        expect.objectContaining({
+          id: 'b0b00000',
+          name: 'Bob',
+          firstSeen: 100,
+          lastSeen: 300,
+          visits: 3,
+          ip: 'ip-Napier',
+          city: 'Napier',
+          track: 'test2',
+          runs: 3,
+          finishes: 2,
+          refused: 2,
+          lastRefused: 250,
+        }),
+      ]);
+      expect(storage.runs(10).map((r) => r.name)).toEqual(['Bob', 'Bob', 'Bob']);
+    });
+
+    it('keeps the main player’s last seen and its place when it is the later', () => {
+      storage.seePlayer(ALICE, { at: 100, ip: 'a', country: 'NZ', city: 'Napier', visit: true });
+      storage.seePlayer(BOB, { at: 200, ip: 'b', country: 'AU', city: 'Perth', visit: false });
+      join('b0b00000', 'a11ce000');
+      expect(admin.overview().players[0]).toMatchObject({
+        firstSeen: 100,
+        lastSeen: 200,
+        visits: 1,
+        ip: 'b',
+        city: 'Perth',
+      });
+    });
+
+    it('keeps the main player’s own name and standing', () => {
+      admin.act({ action: 'ban', id: 'a11ce000' }, null, ADMIN_AT);
+      join('b0b00000', 'a11ce000');
+      expect(storage.player(BOB)).toEqual({ keyHash: BOB, name: 'Bob', chosenName: false });
+      expect(storage.standing(BOB)).toEqual({ hidden: false, banned: false });
+      expect(admin.overview().players.map((p) => p.name)).toEqual(['Bob']);
+      expect(storage.player(ALICE)).toBeUndefined();
+    });
+
+    it('makes a joined key the main player’s, through a chain of joins', () => {
+      storage.savePlayer({ keyHash: CAROL, name: 'Carol', chosenName: true });
+      expect(storage.mainKey(ALICE)).toBe(ALICE);
+      join('b0b00000', 'a11ce000');
+      expect(storage.mainKey(ALICE)).toBe(BOB);
+      join('ca701000', 'b0b00000');
+      expect(storage.mainKey(ALICE)).toBe(CAROL);
+      expect(storage.mainKey(BOB)).toBe(CAROL);
+      expect(storage.mainKey(CAROL)).toBe(CAROL);
+      expect(storage.best(TRACK, CAROL)?.timeSeconds).toBe(61.5);
+    });
+
+    it('refuses a join it cannot do whole, changing nothing', async () => {
+      const refused = (into: string, body: unknown) =>
+        refusal(() => admin.act({ action: 'joinPlayer', id: into }, body, ADMIN_AT));
+      expect(await refused('a11ce000', { ids: ['a11ce000'] })).toBe(400);
+      expect(await refused('a11ce000', { ids: ['b0b00000', 'b0b00000'] })).toBe(400);
+      expect(await refused('a11ce000', { ids: [] })).toBe(400);
+      expect(await refused('a11ce000', { ids: ['b0b00000', ''] })).toBe(400);
+      expect(await refused('a11ce000', null)).toBe(400);
+      expect(await refused('a11ce000', { ids: ['b0b00000', 'ffffffff'] })).toBe(404);
+      expect(await refused('ffffffff', { ids: ['a11ce000'] })).toBe(404);
+      expect(storage.player(BOB)?.name).toBe('Bob');
+      expect(storage.mainKey(BOB)).toBe(BOB);
+      expect(admin.overview().log).toEqual([]);
+    });
+
+    it('shows each player’s bests, so the page can say what a join changes', () => {
+      storage.saveBest(best('test2', ALICE, 55, 3), line(3));
+      const players = admin.overview().players;
+      expect(players.find((p) => p.name === 'Alice')?.bests).toEqual([
+        { track: TRACK, timeSeconds: 61.5, achievedAt: 1 },
+        { track: 'test2', timeSeconds: 55, achievedAt: 3 },
+      ]);
+      expect(players.find((p) => p.name === 'Bob')?.bests).toEqual([
+        { track: TRACK, timeSeconds: 70, achievedAt: 2 },
+      ]);
+    });
+  });
 });

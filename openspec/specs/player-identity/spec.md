@@ -28,6 +28,25 @@ never return a player's key to anyone, nor show it on screen.
 - **WHEN** the player clears the browser's data and plays again
 - **THEN** the game makes a new key and the player starts as a new player
 
+### Requirement: Joined keys play as the main player
+
+The server SHALL take every request whose key belongs to a player the admin joined to another
+(admin-page: Duplicate players joined) as from that main player, following any chain of joins: its
+runs and finishes count towards the main player's bests and runs, it is answered with the main
+player's name, best, place and recent runs, and a rename from it renames the main player. Nothing
+SHALL change in the browser, and no key SHALL be sent to it.
+
+#### Scenario: Old browser after a join
+
+- **WHEN** the admin has joined DKC to dkc, and a browser with DKC's key loads the game and finishes
+  a run
+- **THEN** it is shown as dkc, with dkc's best, and the run counts as dkc's
+
+#### Scenario: Rename from a joined browser
+
+- **WHEN** a browser with a joined key changes the name
+- **THEN** the main player's name changes, for every browser of theirs and on every leaderboard
+
 ### Requirement: Name asked after the first finish
 
 After a player's first finished run, the game SHALL ask for a name, with a suggested name such as

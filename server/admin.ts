@@ -1,16 +1,25 @@
-import type {
-  AdminAct,
-  AdminBoardEntry,
-  AdminLogEntry,
-  AdminOverview,
-  AdminPlayer,
-  AdminRun,
-  AdminTrack,
+import {
+  fastestBest,
+  type AdminAct,
+  type AdminBest,
+  type AdminBoardEntry,
+  type AdminLogEntry,
+  type AdminOverview,
+  type AdminPlayer,
+  type AdminRun,
+  type AdminTrack,
 } from '../shared/adminProtocol';
 import { cleanName } from '../shared/names';
 import { formatTime } from '../src/hud/formatTime';
 import { HttpError } from './service';
-import type { AdminLogRow, KeptBest, NamedRunRow, PlayerSummary, RecordsStorage } from './storage';
+import type {
+  AdminLogRow,
+  BestRow,
+  KeptBest,
+  NamedRunRow,
+  PlayerSummary,
+  RecordsStorage,
+} from './storage';
 import type { TrackInfo } from './tracks';
 import type { Visitor } from './visitor';
 
@@ -222,6 +231,39 @@ export class AdminService {
         detail = count(this.storage.countTiles(track), 'tile');
         this.storage.clearMarks(track);
         break;
+      case 'joinPlayer': {
+        const joined = this.playersToJoin(body, keyHash);
+        const runs = this.storage
+          .players()
+          .filter((p) => joined.includes(p.keyHash))
+          .reduce((sum, p) => sum + p.runs, 0);
+        let moved = 0;
+        const tracks = new Set(
+          joined.flatMap((k) => this.storage.playerBests(k)).map((b) => b.best.track),
+        );
+        for (const track of tracks) {
+          // The main player's first, so it stays where the fastest is a tie in every way.
+          const bests = [keyHash, ...joined].flatMap((k) => {
+            const best = this.storage.best(track, k);
+            return best ? [{ best, line: this.storage.line(track, k)! }] : [];
+          });
+          const stays = fastestBest(bests.map((b) => b.best));
+          for (const other of bests) if (other.best !== stays) kept.push(other);
+          if (stays.keyHash !== keyHash) {
+            const line = bests.find((b) => b.best === stays)!.line;
+            this.storage.saveBest({ ...stays, keyHash }, line);
+            moved += 1;
+          }
+        }
+        const who = listed(
+          joined.map((k) => `${this.storage.player(k)?.name || '—'} (${shortId(k)})`),
+        );
+        for (const duplicate of joined) this.storage.joinPlayer(duplicate, keyHash);
+        detail =
+          `${who}, with ${count(runs, 'run')}, ${count(moved, 'best')} moved and ` +
+          `${kept.length} set aside`;
+        break;
+      }
     }
     const row: AdminLogRow = {
       at: this.options.now(),
@@ -236,6 +278,25 @@ export class AdminService {
     return adminLogEntry(row);
   }
 
+  /**
+   * The players a join names, by key hash: refused unless every id is one player, other than the
+   * main player and each named once.
+   */
+  private playersToJoin(body: unknown, main: string): string[] {
+    const ids =
+      typeof body === 'object' && body !== null ? (body as { ids?: unknown }).ids : undefined;
+    if (
+      !Array.isArray(ids) ||
+      ids.length === 0 ||
+      !ids.every((id) => typeof id === 'string' && /^[0-9a-f]{4,64}$/.test(id))
+    )
+      throw new HttpError(400, 'Name the players to join');
+    const keys = (ids as string[]).map((id) => this.findPlayer(id));
+    if (keys.includes(main)) throw new HttpError(400, 'A player cannot be joined to itself');
+    if (new Set(keys).size !== keys.length) throw new HttpError(400, 'A player is named twice');
+    return keys;
+  }
+
   /** The one player whose key's hash starts with the id. */
   private findPlayer(id: string): string {
     const keys = this.storage.keysStartingWith(id);
@@ -248,7 +309,10 @@ export class AdminService {
   overview(): AdminOverview {
     const now = this.options.now();
     const today = Math.floor(now / DAY_MS) * DAY_MS;
-    const players = this.storage.players().map(adminPlayer);
+    const bests = bestsByPlayer(this.storage.allBests());
+    const players = this.storage
+      .players()
+      .map((player) => adminPlayer(player, bests.get(player.keyHash) ?? []));
     const seenSince = (since: number) =>
       players.filter((p) => p.lastSeen !== null && p.lastSeen >= since);
     const online = seenSince(now - ADMIN_CONFIG.onlineMs);
@@ -303,7 +367,20 @@ export class AdminService {
   }
 }
 
-function adminPlayer(player: PlayerSummary): AdminPlayer {
+/** Each player's bests, by track, under their key's hash. */
+function bestsByPlayer(bests: BestRow[]): Map<string, AdminBest[]> {
+  const players = new Map<string, AdminBest[]>();
+  for (const { keyHash, track, timeSeconds, achievedAt } of bests) {
+    const list = players.get(keyHash) ?? [];
+    list.push({ track, timeSeconds, achievedAt });
+    players.set(keyHash, list);
+  }
+  for (const list of players.values())
+    list.sort((a, b) => (a.track < b.track ? -1 : a.track > b.track ? 1 : 0));
+  return players;
+}
+
+function adminPlayer(player: PlayerSummary, bests: AdminBest[]): AdminPlayer {
   return {
     id: shortId(player.keyHash),
     name: player.name,
@@ -321,12 +398,18 @@ function adminPlayer(player: PlayerSummary): AdminPlayer {
     banned: player.banned,
     refused: player.refused,
     lastRefused: player.lastRefused,
+    bests,
   };
 }
 
 function adminLogEntry(row: AdminLogRow): AdminLogEntry {
   const { keyHash, ...rest } = row;
   return { ...rest, id: keyHash ? shortId(keyHash) : '' };
+}
+
+/** "Alice", "Alice and Bob", "Alice, Bob and Carol". */
+function listed(items: string[]): string {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }
 
 /** "1 best", "3 runs". */

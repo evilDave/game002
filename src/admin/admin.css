@@ -169,6 +169,35 @@ dialog.confirm h2 {
   margin-top: 0;
 }
 
+/* The "Join to…" chooser, a table of players: as wide as the screen allows. */
+dialog.confirm.wide {
+  max-width: min(900px, calc(100vw - 48px));
+  /* Kept near the top, so the list stays put as what the join changes grows below it. */
+  margin-top: 5vh;
+  max-height: 90vh;
+}
+
+dialog.confirm h3 {
+  font-size: 1rem;
+  margin: 16px 0 4px;
+}
+
+dialog.confirm label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+dialog.confirm input[type='radio'] {
+  width: auto;
+}
+
+.join-changes ul {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
 dialog.confirm input {
   font: inherit;
   padding: 6px 10px;
@@ -185,4 +214,10 @@ dialog.confirm input {
 
 dialog.confirm::backdrop {
   background: rgba(0, 0, 0, 0.5);
+}
+
+/* The times set aside can be several: they wrap rather than run off the dialog. */
+.join-changes td:last-child {
+  white-space: normal;
+  min-width: 200px;
 }
