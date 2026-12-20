@@ -101,7 +101,7 @@ export function stepRun(
   const world = { surfaceAt: track.surfaceAt, surfaces: settings.surfaces };
   const moved = movingTime > 0 ? stepCar(run.car, carInput, world, settings.car, movingTime) : null;
   const stepped = moved ?? { car: run.car, wheels: wheelsAtRest(run.car, world, settings.car) };
-  const car = keepInside(stepped.car, track);
+  const car = keepInsideFence(stepped.car, track, settings.car);
 
   let nextGate = run.nextGate;
   let finishTime = run.finishTime;
@@ -151,17 +151,28 @@ function wheelCrossing(
   return first;
 }
 
-/** The map's edge is a wall: the car stops against it. */
-function keepInside(car: CarState, track: Track): CarState {
-  const x = Math.max(0, Math.min(track.widthM, car.x));
-  const y = Math.max(0, Math.min(track.heightM, car.y));
-  if (x === car.x && y === car.y) return car;
+/**
+ * A fence runs along the grid's outside edge: the car's body stops against it and slides along
+ * it, losing only the speed it had into the fence.
+ */
+function keepInsideFence(car: CarState, track: Track, config: CarConfig): CarState {
   const cos = Math.cos(car.heading);
   const sin = Math.sin(car.heading);
+  const halfLength = config.bodyLengthM / 2;
+  const halfWidth = config.bodyWidthM / 2;
+  // How far the body reaches from its centre, east-west and north-south.
+  const reachX = Math.abs(cos) * halfLength + Math.abs(sin) * halfWidth;
+  const reachY = Math.abs(sin) * halfLength + Math.abs(cos) * halfWidth;
+  const x = Math.max(reachX, Math.min(track.widthM - reachX, car.x));
+  const y = Math.max(reachY, Math.min(track.heightM - reachY, car.y));
+  if (x === car.x && y === car.y) return car;
   let worldVx = car.forwardSpeed * cos - car.sideSpeed * sin;
   let worldVy = car.forwardSpeed * sin + car.sideSpeed * cos;
-  if (x !== car.x) worldVx = 0;
-  if (y !== car.y) worldVy = 0;
+  // Only the speed into the fence is lost.
+  if (x < car.x) worldVx = Math.min(0, worldVx);
+  if (x > car.x) worldVx = Math.max(0, worldVx);
+  if (y < car.y) worldVy = Math.min(0, worldVy);
+  if (y > car.y) worldVy = Math.max(0, worldVy);
   return {
     ...car,
     x,

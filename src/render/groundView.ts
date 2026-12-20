@@ -9,13 +9,15 @@ import { createRandom } from '../random';
 import type { Track } from '../rules/track';
 import type { SurfaceMap } from '../../shared/surfaceMap';
 import { clamp01, createGroundSampler, surfaceShares } from '../rules/ground';
+import { createPatches } from '../rules/patches';
 
 type Rgb = [number, number, number];
 
 /**
  * Paints the whole ground once, when the track is built: grass, gravel, the road with its
  * shoulders, and the start and finish lines. Each pixel's surfaces go into `surfaces` as it is
- * painted, for the track crew, when its pixels line up with the ground's.
+ * painted, for the track crew, when its pixels line up with the ground's. Beyond the stage,
+ * generated grass reaches as far as any window shows, seamless with the stage's own.
  */
 export function createGroundView(scene: Scene, track: Track, surfaces: SurfaceMap): void {
   const g = GROUND_CONFIG;
@@ -39,13 +41,8 @@ export function createGroundView(scene: Scene, track: Track, surfaces: SurfaceMa
       const { patch, gravelGround, shoulder, road } = here;
       if (record) surfaces.record(px, py, surfaceShares(here));
 
-      // Open ground: grass in light and dark patches, or loose gravel.
-      const grass = mix(
-        g.grassColour,
-        g.grassDarkColour,
-        clamp01((patch - 0.5) * g.patchStrength * 2 + 0.5),
-      );
-      let colour = mix(grass, g.looseGravelColour, gravelGround);
+      // Open ground: grass, or loose gravel.
+      let colour = mix(grassFor(patch), g.looseGravelColour, gravelGround);
 
       // The shoulder, then the road itself, each with a soft wandering edge.
       if (shoulder > 0 || road > 0) {
@@ -79,19 +76,68 @@ export function createGroundView(scene: Scene, track: Track, surfaces: SurfaceMa
   ground.material = material;
   ground.isPickable = false;
 
-  // Dark surround beyond the map's edge.
-  const outside = CreateGround(
-    'outside',
-    { width: track.widthM * 4, height: track.heightM * 4 },
-    scene,
+  createGrassBeyond(scene, track);
+}
+
+/** Grass in light and dark patches, for a place's patch value. */
+function grassFor(patch: number): Rgb {
+  const g = GROUND_CONFIG;
+  return mix(g.grassColour, g.grassDarkColour, clamp01((patch - 0.5) * g.patchStrength * 2 + 0.5));
+}
+
+/**
+ * Grass beyond the stage, as far as any window shows: one square of grass painted once and
+ * repeated over a large plane under the stage. The ground's patches repeat on the same square
+ * (`createPatches`), so where the two meet the patches run on unbroken.
+ */
+function createGrassBeyond(scene: Scene, track: Track): void {
+  const g = GROUND_CONFIG;
+  const ppm = g.pixelsPerMetre;
+  const tileM = g.grassTileM;
+  const patches = createPatches(g.seed, g.patchSizeM, tileM);
+  const size = Math.round(tileM * ppm);
+  const texture = new DynamicTexture('grass', { width: size, height: size }, scene, true);
+  const context = texture.getContext() as unknown as CanvasRenderingContext2D;
+  const image = context.createImageData(size, size);
+  const data = image.data;
+  const grain = createRandom(g.seed + 4);
+  for (let py = 0; py < size; py++) {
+    // The top row of the picture is the north edge of the square, as on the stage.
+    const y = tileM - (py + 0.5) / ppm;
+    for (let px = 0; px < size; px++) {
+      const colour = grassFor(patches((px + 0.5) / ppm, y));
+      const speckle = (grain() - 0.5) * 2 * g.grainSteps;
+      const i = (py * size + px) * 4;
+      data[i] = colour[0] + speckle;
+      data[i + 1] = colour[1] + speckle;
+      data[i + 2] = colour[2] + speckle;
+      data[i + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  texture.update();
+  texture.wrapU = Texture.WRAP_ADDRESSMODE;
+  texture.wrapV = Texture.WRAP_ADDRESSMODE;
+  texture.anisotropicFilteringLevel = 4;
+
+  // Whole squares each way from a centre on the squares' grid, so the squares line up with the
+  // world's origin, where the ground's pattern starts.
+  const tilesEachWay = Math.ceil(g.grassReachM / tileM);
+  const width = 2 * tilesEachWay * tileM;
+  texture.uScale = 2 * tilesEachWay;
+  texture.vScale = 2 * tilesEachWay;
+  const grass = CreateGround('grass', { width, height: width }, scene);
+  grass.position.set(
+    Math.round(track.widthM / 2 / tileM) * tileM,
+    -0.05,
+    Math.round(track.heightM / 2 / tileM) * tileM,
   );
-  outside.position.set(track.widthM / 2, -0.05, track.heightM / 2);
-  const outsideMaterial = new StandardMaterial('outside', scene);
-  outsideMaterial.diffuseColor = Color3.FromInts(...g.outsideColour);
-  outsideMaterial.disableLighting = true;
-  outsideMaterial.emissiveColor = Color3.FromInts(...g.outsideColour);
-  outside.material = outsideMaterial;
-  outside.isPickable = false;
+  const material = new StandardMaterial('grass', scene);
+  material.emissiveTexture = texture;
+  material.disableLighting = true;
+  material.specularColor = Color3.Black();
+  grass.material = material;
+  grass.isPickable = false;
 }
 
 /** The white start line and the chequered finish line, painted across the road. */

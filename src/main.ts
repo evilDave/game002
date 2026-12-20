@@ -28,6 +28,7 @@ import { LookControls } from './input/lookControls';
 import { PageZoomGuard } from './input/pageZoom';
 import { parseTrack } from './level/parseTrack';
 import { CarView } from './render/carView';
+import { createFenceView } from './render/fenceView';
 import { FollowCamera } from './render/followCamera';
 import { GatesView } from './render/gatesView';
 import { KerbView } from './render/kerbView';
@@ -66,6 +67,7 @@ const layerOptions = {
 const ground = createGroundSampler(track, GROUND_CONFIG);
 const surfaces = new SurfaceMap(layerOptions, (x, y) => surfaceShares(ground(x, y)));
 createGroundView(scene, track, surfaces);
+createFenceView(scene, track);
 const allMarks = new MarkLayer(
   scene,
   { ...layerOptions, name: 'all-marks', heightAboveGroundM: 0.02 },

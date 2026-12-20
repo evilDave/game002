@@ -1,11 +1,22 @@
 import { createRandom } from '../random';
 
-/** Smooth random patches: value noise on a grid `cellSize` metres apart, 0 to 1. */
-export function createValueNoise(seed: number, cellSize: number): (x: number, y: number) => number {
+/** Size of the table of random values the noise is made from, in grid cells each way. */
+const TABLE_SIZE = 256;
+
+/**
+ * Smooth random patches: value noise on a grid `cellSize` metres apart, 0 to 1. The pattern
+ * repeats every `repeatCells` cells (at most 256) each way.
+ */
+export function createValueNoise(
+  seed: number,
+  cellSize: number,
+  repeatCells = TABLE_SIZE,
+): (x: number, y: number) => number {
   const random = createRandom(seed);
-  const size = 256;
-  const values = Float32Array.from({ length: size * size }, () => random());
-  const at = (c: number, r: number) => values[(r & (size - 1)) * size + (c & (size - 1))];
+  const values = Float32Array.from({ length: TABLE_SIZE * TABLE_SIZE }, () => random());
+  const n = Math.max(1, Math.min(TABLE_SIZE, Math.round(repeatCells)));
+  const wrap = (i: number) => ((i % n) + n) % n;
+  const at = (c: number, r: number) => values[wrap(r) * TABLE_SIZE + wrap(c)];
   return (x, y) => {
     const gx = x / cellSize;
     const gy = y / cellSize;

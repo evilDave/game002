@@ -1,5 +1,6 @@
 import type { Shares } from '../../shared/surfaceMap';
 import { createValueNoise } from './noise';
+import { createPatches } from './patches';
 import type { Track } from './track';
 
 /** What the ground sampler needs from the ground's config. */
@@ -8,6 +9,8 @@ export interface GroundSettings {
   seed: number;
   /** Size of the grass and gravel patches, metres. */
   patchSizeM: number;
+  /** The patches repeat every this many metres each way, as the grass beyond the stage does. */
+  grassTileM: number;
   /** Width of the soft blend at each surface edge, metres. */
   edgeBlendM: number;
   /** How far surface edges wander, metres either way. */
@@ -37,11 +40,7 @@ export function createGroundSampler(
   track: Track,
   settings: GroundSettings,
 ): (x: number, y: number) => GroundSample {
-  const broad = createValueNoise(settings.seed, settings.patchSizeM);
-  const fine = createValueNoise(settings.seed + 3, settings.patchSizeM * 0.45);
-  // Two layers, the second turned 45°, so the noise grid does not show as squares.
-  const patches = (x: number, y: number) =>
-    0.65 * broad(x, y) + 0.35 * fine((x + y) * Math.SQRT1_2, (y - x) * Math.SQRT1_2);
+  const patches = createPatches(settings.seed, settings.patchSizeM, settings.grassTileM);
   const wander = createValueNoise(settings.seed + 1, 1.5);
   const roadHalf = track.roadWidthM / 2;
   const shoulderEdge = roadHalf + track.shoulderWidthM;

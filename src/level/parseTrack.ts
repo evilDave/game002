@@ -12,6 +12,9 @@
  * (placeGates in src/rules/gates.ts). The first letter's case does not matter:
  * the start is a line on the road, not a gate. A letter's own cell counts as gravel when most of
  * the cells around it are gravel.
+ *
+ * Every cell on the grid's outside edge must be grass: the fence runs along that edge, and the
+ * grass generated beyond it matches the grass inside.
  */
 export interface TrackLayout {
   columns: number;
@@ -44,6 +47,17 @@ export function parseTrack(text: string): TrackLayout {
     }
     return [...line];
   });
+
+  cells.forEach((rowCells, row) =>
+    rowCells.forEach((ch, column) => {
+      const onEdge = row === 0 || row === rows - 1 || column === 0 || column === columns - 1;
+      if (onEdge && ch !== '.') {
+        throw new Error(
+          `The track's outside edge must be all grass, but row ${row + 1}, column ${column + 1} is "${ch}"`,
+        );
+      }
+    }),
+  );
 
   const found = new Map<string, ControlPoint>();
   cells.forEach((rowCells, row) =>

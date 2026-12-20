@@ -20,17 +20,17 @@ const config: TrackConfig = {
 
 // A straight road west to east along row 1, through gravel ground on the right.
 const text = `
-.........
-.a..B::::
-.....::C:
-.........
+..........
+.a..B::::.
+.....::C:.
+..........
 `;
 
 describe('buildTrack', () => {
   const track = buildTrack(parseTrack(text), config);
 
   it('sizes the world from the grid', () => {
-    expect(track.widthM).toBe(90);
+    expect(track.widthM).toBe(100);
     expect(track.heightM).toBe(40);
   });
 
@@ -65,17 +65,20 @@ describe('buildTrack', () => {
   });
 
   it('rounds the corners of gravel patches', () => {
-    // A 3 × 3 gravel block whose north-west corner is at x = 10, y = 40 (cells are 10 m).
-    const block = buildTrack(parseTrack('a......\n.:::...\n.:::...\n.:::...\n.....B.'), config);
-    expect(block.gravelAmount(11, 39)).toBeLessThan(0.5);
-    expect(block.gravelAmount(11, 25)).toBeGreaterThan(0.5);
+    // A 3 × 3 gravel block whose north-west corner is at x = 20, y = 50 (cells are 10 m).
+    const block = buildTrack(
+      parseTrack('........\n.a......\n..:::...\n..:::...\n..:::...\n......B.\n........'),
+      config,
+    );
+    expect(block.gravelAmount(21, 49)).toBeLessThan(0.5);
+    expect(block.gravelAmount(21, 35)).toBeGreaterThan(0.5);
   });
 
   it('measures the distance to the road centre line', () => {
-    const straight = buildTrack(parseTrack('.a...B.'), config);
-    expect(straight.roadDistance(30, 5)).toBeCloseTo(0);
-    expect(straight.roadDistance(30, 8)).toBeCloseTo(3);
-    expect(straight.roadDistance(30, 9.9)).toBeCloseTo(4.9);
+    const straight = buildTrack(parseTrack('.......\n.a...B.\n.......'), config);
+    expect(straight.roadDistance(30, 15)).toBeCloseTo(0);
+    expect(straight.roadDistance(30, 18)).toBeCloseTo(3);
+    expect(straight.roadDistance(30, 19.9)).toBeCloseTo(4.9);
   });
 
   it('gives a key that changes when the track text changes', () => {
@@ -97,9 +100,10 @@ describe('buildTrack', () => {
   });
 
   it('places gates by rule between the uppercase ones', () => {
-    // East along row 1, a right-angle bend south, a long straight, and another bend west.
+    // East along row 2, a right-angle bend south, a long straight, and another bend west.
     const bends = buildTrack(
       parseTrack(`
+............
 .a....b.....
 ............
 ............
@@ -108,6 +112,7 @@ describe('buildTrack', () => {
 ............
 ............
 .D....c.....
+............
 `),
       config,
     );
