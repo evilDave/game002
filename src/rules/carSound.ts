@@ -36,6 +36,15 @@ export function roadRpm(speedMps: number, gear: number, config: EngineSoundConfi
   return (Math.abs(speedMps) / config.gearTopSpeedsMps[gear - 1]) * config.redlineRpm;
 }
 
+/**
+ * How far the engine runs ahead of the road speed with the throttle down, as if the clutch were
+ * slipping, revolutions per minute: `pullAwayRpm` at a standstill, shrinking to nothing by
+ * `pullAwayEndMps`, so pulling away sounds lively and the note climbs from the first moment.
+ */
+export function pullAwayRpm(speedMps: number, config: EngineSoundConfig): number {
+  return config.pullAwayRpm * clamp(1 - Math.abs(speedMps) / config.pullAwayEndMps, 0, 1);
+}
+
 /** Moves the imagined engine on by dt seconds: picks the gear, then moves towards its speed. */
 export function stepEngine(
   state: EngineState,
@@ -57,10 +66,11 @@ export function stepEngine(
     }
   }
 
+  const road = roadRpm(input.speedMps, gear, c);
   const target = Math.min(
     c.redlineRpm,
     input.inGear
-      ? Math.max(roadRpm(input.speedMps, gear, c), input.throttle ? c.pullAwayRpm : c.idleRpm)
+      ? Math.max(road + (input.throttle ? pullAwayRpm(input.speedMps, c) : 0), c.idleRpm)
       : input.throttle
         ? c.freeRevRpm
         : c.idleRpm,
@@ -104,9 +114,12 @@ export function soundMix(
   // Before the first physics step there are no wheels yet: no tyre sounds.
   const count = Math.max(1, wheels.length);
   const share = (surface: Surface) => wheels.filter((w) => w.surface === surface).length / count;
+  // Moving off with the throttle down, every tyre sounds as if it slides at least this hard.
+  const spin = throttle ? pullAwaySpinMps(speedMps, config.pullAwaySpin) : 0;
   // Sliding speed on a surface, averaged over all four wheels, so one wheel on it counts a quarter.
   const slip = (surface: Surface) =>
-    wheels.reduce((sum, w) => sum + (w.surface === surface ? w.slipMps : 0), 0) / count;
+    wheels.reduce((sum, w) => sum + (w.surface === surface ? Math.max(w.slipMps, spin) : 0), 0) /
+    count;
 
   const s = config.squeal;
   const squealAmount = clamp(
@@ -131,6 +144,15 @@ export function soundMix(
     gravel: { volume: gravelVolume, rate: g.baseRate + g.ratePerMps * speedMps },
     grass: { volume: grassVolume, filterHz: r.filterHz + r.filterHzPerMps * speedMps },
   };
+}
+
+/**
+ * How hard the tyres sound as if they slide as the car moves off, metres per second: strongest as
+ * it starts to move, gone by `endMps`, and nothing at a standstill.
+ */
+function pullAwaySpinMps(speedMps: number, config: AudioConfig['pullAwaySpin']): number {
+  if (speedMps < config.startMps) return 0;
+  return config.slipMps * clamp(1 - speedMps / config.endMps, 0, 1);
 }
 
 function lerp(from: number, to: number, share: number): number {
