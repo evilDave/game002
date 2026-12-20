@@ -27,10 +27,11 @@ The markers on each line:
 
 1. #43 Sign in as admin at /admin on every copy, with Dev and Admin buttons in the foyer · agent · small questions (Pages password, the secrets files). Admin sign-in doesn't stick today, likely the `Secure` cookie over plain http. Touches the admin page and server, and the foyer's panel (as #31 does). Ends with human steps: fill the password files, push the secrets, deploy.
 2. #38 Make the gate posts yellow plastic bollards that fly out of the way when hit · agent · split out of #25 with the owner's answers; small questions on colours. The gates' look (`src/render/gatesView.ts`) and a little of the run rules.
-3. #28 Retire or tune mouse steering · decide first · small; the input code and the foyer's controls help.
-4. #30 Throw up dust, gravel and tyre smoke from the wheels · decide first · game side only (`src/render/`), but costs frame rate: tell #29.
-5. #31 Add a second hand-made stage, chosen in the foyer · decide first · places its gates the #26 way; its stage chooser must also suit #2's generated stages.
-6. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
+3. #44 Let the engine over-rev a little when pulling away · agent · sound only, tuned by ear. Touches `src/audio/` and its config, nothing else in flight.
+4. #28 Retire or tune mouse steering · decide first · small; the input code and the foyer's controls help.
+5. #30 Throw up dust, gravel and tyre smoke from the wheels · decide first · game side only (`src/render/`), but costs frame rate: tell #29.
+6. #31 Add a second hand-made stage, chosen in the foyer · decide first · places its gates the #26 way; its stage chooser must also suit #2's generated stages.
+7. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server.
 
 ## Decisions waiting on a person
 
