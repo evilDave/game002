@@ -27,6 +27,7 @@ The markers on each line:
 
 1. #2 Generate stages from a seed · decide first · the largest piece: decisions, then an OpenSpec change, then building. Touches tracks on both the game and the server; places gates the #26 way, and its stages go through #31's stage chooser.
 2. #51 Add a third hand-made stage, on snow · decide first · owner chose snow over the whole landscape, short and technical, effects included. Questions on grip, colours, the track crew and spray/sound. Touches surfaces, the track legend and edge rule (as #2 does), ground and marks rendering, particles and tyre sound.
+3. #52 Call the bends ahead: pace notes spoken and shown at the top of the screen · decide first · owner agreed spoken and a top-centre arrow diagram, generated from the road, plain words, timed by speed with "into", on every stage with a foyer switch. Questions on bend grades, lead time, voice and the diagram. Touches `src/rules/` (new), the HUD, `src/audio/` and the foyer's panel; best tried on #51's snow stage.
 
 ## Decisions waiting on a person
 
