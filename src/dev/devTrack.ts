@@ -3,7 +3,7 @@ import type { DevGate } from './devAccess';
 import { loadDevSettings } from './devSettings';
 
 /**
- * The track to play: the first, unless the dev menu chose another (such as the test straight) and
+ * The track to play: the first, unless the dev menu chose another (such as the test bend) and
  * the dev menu may open here. Behind the admin password that means asking the server first, which
  * happens only when this browser has chosen another track.
  */

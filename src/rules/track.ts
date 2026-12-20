@@ -183,7 +183,6 @@ function buildRoadDistance(
  */
 const KEPT_KEYS: Record<string, string> = {
   '1gur7e3': '1ffq8gj',
-  mkwvi9: 'hmqua8',
 };
 
 /**
