@@ -10,6 +10,7 @@ const run = (over: Partial<RunState>): RunState => ({
   nextGate: 3,
   finishTime: null,
   car,
+  bollards: [],
   ...over,
 });
 

@@ -358,6 +358,7 @@ export class Game {
 
     this.playSound(input, dt);
     carView.update(this.run.car);
+    this.parts.gatesView.showBollards(this.run.bollards);
     if (racing) {
       camera.update(this.run.car, dt);
     } else {
