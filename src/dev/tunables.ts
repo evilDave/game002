@@ -4,6 +4,7 @@ import { CAR_CONFIG } from '../config/car';
 import { CONTROLS_CONFIG } from '../config/controls';
 import { TRACK_CREW_CONFIG } from '../config/crew';
 import { GROUND_CONFIG } from '../config/ground';
+import { EFFECTS_CONFIG, type EffectKind } from '../config/effects';
 import { MARKS_CONFIG } from '../config/marks';
 import { SLIDE_TEST_CONFIG } from '../config/slideTest';
 import { SPLITS_CONFIG } from '../config/splits';
@@ -193,6 +194,74 @@ function soundTunables(): Tunable[] {
     t(S, grass, 'fullSlipMps', 'Grass loudest at slip', 'm/s', 0.5, 20, 0.5),
     t(S, grass, 'filterHz', 'Grass brightness, standing', 'Hz', 50, 4000, 10),
     t(S, grass, 'filterHzPerMps', 'Grass brightness per m/s', 'Hz per m/s', 0, 200, 1),
+  ];
+}
+
+/** The dev menu's sections for the wheels' effects: how many particles, and one per kind. */
+function effectTunables(): Tunable[] {
+  const shares = EFFECTS_CONFIG as unknown as Record<string, unknown>;
+  const names: Record<EffectKind, string> = {
+    dust: 'Dust',
+    smoke: 'Tyre smoke',
+    stones: 'Stones',
+    turf: 'Turf',
+  };
+  const kind = (k: EffectKind): Tunable[] => {
+    const S = names[k];
+    const x = EFFECTS_CONFIG.kinds[k] as unknown as Record<string, unknown>;
+    const colour = (which: 'colour' | 'colour2', label: string) =>
+      (['red', 'green', 'blue'] as const).map((channel, i) =>
+        t(
+          S,
+          EFFECTS_CONFIG.kinds[k][which] as unknown as Record<string, unknown>,
+          String(i),
+          `${label} ${channel}`,
+          '0–255',
+          0,
+          255,
+          1,
+        ),
+      );
+    return [
+      t(S, x, 'rollRatePerS', 'Rolling, per wheel', 'per s', 0, 100, 1),
+      t(S, x, 'startSpeedMps', 'Rolling makes some from', 'm/s', 0, 30, 0.5),
+      t(S, x, 'fullSpeedMps', 'Rolling makes the most from', 'm/s', 1, 60, 1),
+      t(S, x, 'slipRatePerS', 'Sliding, per wheel', 'per s', 0, 150, 1),
+      t(S, x, 'startSlipMps', 'Sliding makes some from', 'm/s', 0, 10, 0.1),
+      t(S, x, 'fullSlipMps', 'Sliding makes the most from', 'm/s', 0.5, 20, 0.5),
+      t(S, x, 'carryShare', 'Carried along with the car', 'share of speed', 0, 1, 0.05),
+      t(S, x, 'throwMps', 'Thrown back off the tyre', 'm/s', 0, 20, 0.5),
+      t(S, x, 'spreadMps', 'Random speed', 'm/s', 0, 10, 0.1),
+      t(S, x, 'jitterM', 'Starts this far from the tyre', 'm', 0, 1, 0.05),
+      t(S, x, 'endSpeedShare', 'Speed left at the end', 'share', 0, 1, 0.05),
+      t(S, x, 'lifeMinSeconds', 'Shortest life', 's', 0.05, 5, 0.05),
+      t(S, x, 'lifeMaxSeconds', 'Longest life', 's', 0.05, 5, 0.05),
+      t(S, x, 'startSizeM', 'Size when made', 'm', 0.02, 5, 0.02),
+      t(S, x, 'endSizeM', 'Size at the end', 'm', 0.02, 8, 0.02),
+      t(S, x, 'sizeSpread', 'Size varies by', '± share', 0, 0.9, 0.05),
+      t(S, x, 'alpha', 'Opacity', '0–1', 0, 1, 0.01),
+      ...colour('colour', 'Colour'),
+      ...colour('colour2', 'Second colour'),
+      t(S, x, 'capacity', 'Most at once', 'particles', 10, 2000, 10),
+    ];
+  };
+  return [
+    t('Effects', shares, 'rateShare', 'Share made on a computer', '0–1', 0, 1, 0.05),
+    t('Effects', shares, 'phoneRateShare', 'Share made on a phone or tablet', '0–1', 0, 1, 0.05),
+    t(
+      'Effects',
+      shares,
+      'phoneCapacityShare',
+      'Share of most at once on a phone or tablet',
+      '0–1',
+      0.05,
+      1,
+      0.05,
+    ),
+    ...kind('dust'),
+    ...kind('smoke'),
+    ...kind('stones'),
+    ...kind('turf'),
   ];
 }
 
@@ -428,6 +497,7 @@ export const TUNABLES: Tunable[] = [
     0.01,
     0.0002,
   ),
+  ...effectTunables(),
   ...lineTunables('Record line', MARKS_CONFIG.recordLine),
   ...lineTunables('Own best line', MARKS_CONFIG.bestLine),
   ...splitTunables(),
